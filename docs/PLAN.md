@@ -77,6 +77,34 @@
       - [ ] Checkpoint: a print finishing moves its row to Done and out of Queue.
 - [ ] **Phase 4 - Pi:** watcher on Pi with rclone-synced Drive folder; PCs run opener only.
 
+## Later: The Samwich Shop website + AWS (decided Dec 2026, not started)
+Build after the local pipeline is finished. The current Drive + samdesk setup stays in use
+until this replaces it.
+- **Website** for The Samwich Shop so people upload through the site, never directly into
+  storage. Tentative host: **AWS Amplify** (everything in one AWS account); alternatives
+  considered: Cloudflare Workers (free tier, Turnstile; Next.js via vinext/OpenNext, build
+  in CI on Windows), Vercel (Hobby is non-commercial -> would need Pro).
+- **Two upload areas:**
+  - Public **Request a print**: models (`.stl`/`.3mf`/`.step`) + name, contact, color,
+    quantity, notes. CAPTCHA (Turnstile works on any host), type/size limits, rate limit;
+    files are untrusted -> review folder, never auto-opened.
+  - Private **My uploads** (login, e.g. Cognito, just Samuel): sliced `.gcode.3mf` straight
+    into the print inbox -> Print Jobs.
+- **Storage moves from Google Drive to S3** (one bucket, e.g. `samwich-printbox`, prefixes
+  `inbox/`, `requests/`, `processed/`, `archive/`). Browser uploads via presigned S3 URLs.
+  PCs mount the bucket as a drive with **rclone mount** (needs WinFsp on Windows; verify
+  flags/VFS cache mode in rclone docs before setup). AWS Mountpoint is Linux-only.
+- **Processor moves to AWS Lambda** triggered by S3 events (no polling, no Google OAuth).
+  Parsing logic reused; secrets in SSM Parameter Store / Secrets Manager.
+- **Notion:** add a **Print Requests** database linked to Print Jobs
+  (New -> Quoted -> Accepted -> Sliced -> Done), unless decided otherwise.
+- **Open links:** S3 presigned URLs make `orcaslicer://open?file=` work without a helper;
+  Bambu Studio still needs the local opener (its links only accept makerworld.com).
+- Printer status monitor (local MQTT) can't move to the cloud; it stays on a home machine.
+- **Open questions:** domain name; final hosting choice; separate Requests DB vs a
+  status in Print Jobs; retention policy for finished files (suggested: archive on Done,
+  trash after ~90 days).
+
 ## Notion
 - Print Jobs database: https://app.notion.com/p/41eda0e940bf81bc85ebcff87fda6ecf
 - Integration: internal "PrintBox" (Read/Update/Insert content), connected to Print Jobs.
