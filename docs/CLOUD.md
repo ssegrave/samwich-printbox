@@ -1,0 +1,42 @@
+# Cloud setup (AWS) - log and guardrails
+
+Moving the always-on parts (Bambuddy virtual printers + PrintBox processor) off samdesk
+onto AWS, done by hand step by step so Samuel learns each piece. Claude Code runs CLI
+steps only when asked.
+
+## Account
+| Item | Value |
+|---|---|
+| Account name | ssegrave |
+| Account ID | `084828595191` |
+| Region | `us-east-1` (N. Virginia) |
+| CLI profile | `samwich` (IAM Identity Center / SSO, short-lived credentials) |
+| Budget alert | $20/month |
+
+## Guardrails (Claude Code: follow every time)
+- **Never use the default AWS profile.** Samuel's PCs may hold Higher Logic (work)
+  credentials. Every AWS command uses `--profile samwich` (or `AWS_PROFILE=samwich`).
+- **Check the account before any command that creates, changes or deletes anything:**
+  `aws sts get-caller-identity --profile samwich` must return Account `084828595191`.
+  If it doesn't, stop and tell Samuel.
+- **Ask before creating resources** and say what will be created, in which account/region.
+- No long-lived access keys (no IAM user keys, never root keys). Use `aws sso login --profile samwich`.
+- No public inbound ports on EC2: admin via SSM Session Manager, slicers reach Bambuddy over Tailscale.
+- CDK stacks (later) pin `env: { account: "084828595191", region: "us-east-1" }`.
+
+## Stages
+1. AWS basics
+   - [x] 1.1 Account created; root user MFA on (no root access keys)
+   - [ ] 1.2 IAM Identity Center enabled (with AWS Organizations); admin user + AdministratorAccess permission set
+   - [ ] 1.3 $20/month budget alert
+   - [ ] 1.4 AWS CLI v2 + `aws configure sso` -> profile `samwich`; get-caller-identity check
+2. EC2 instance: small Ubuntu, no inbound ports, SSM access, Tailscale joined
+3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
+   new CA cert into slicers' printer.cer; names start with `zz` (sort last in Bambu Studio)
+4. Bridge + processor on EC2: Bambuddy archive -> S3 -> Notion row
+5. Opener update: download job file from S3 on click
+6. Virtual H3C (second IP reachable over Tailscale)
+7. Retire samdesk Bambuddy + watcher; update docs
+
+Not moving: printer status monitor (needs the home LAN) - stays at home until an
+always-on home device exists.

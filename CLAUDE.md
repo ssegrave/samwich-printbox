@@ -19,6 +19,13 @@ launches the right slicer locally, where Samuel confirms AMS mapping and prints.
 - Secrets (Notion token) live in `.env`, never committed. See `.env.example`.
 - Keep the repo outside OneDrive/Google Drive folders (Windows: `$HOME\repos`).
 
+## AWS (cloud move in progress)
+Before ANY AWS command, read `docs/CLOUD.md` and follow its guardrails: always
+`--profile samwich`, never the default profile (may be Higher Logic work creds), and
+`aws sts get-caller-identity --profile samwich` must show account `084828595191`
+(us-east-1) before anything that creates/changes/deletes. Samuel does console steps
+himself to learn; explain what each command does and ask before creating resources.
+
 ## Machines
 - samdesk (Windows 11) and Samuel's laptop (Windows): Python 3.10+ via `py`, Git for Windows.
 - Future: Raspberry Pi as processor (rclone-synced Drive folder, `docker/`).
