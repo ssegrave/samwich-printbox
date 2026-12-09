@@ -30,7 +30,7 @@ steps only when asked.
    - [x] 1.2 IAM Identity Center enabled (with AWS Organizations); user `samuel` assigned
      AdministratorAccess on the account; signs in via the access portal (IPv4 `awsapps.com/start` URL)
    - [ ] 1.2b Retire the old classic IAM user `samuel` (delete access keys + console password, then the user)
-   - [ ] 1.3 $20/month budget alert
+   - [x] 1.3 $20/month budget alert (`samwich-monthly`; emails at 85% + 100% actual, 100% forecast)
    - [ ] 1.4 AWS CLI v2 + `aws configure sso` -> profile `samwich`; get-caller-identity check
 2. EC2 instance: small Ubuntu, no inbound ports, SSM access, Tailscale joined
 3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
