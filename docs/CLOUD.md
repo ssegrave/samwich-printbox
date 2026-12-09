@@ -34,7 +34,15 @@ steps only when asked.
    - [x] 1.4 AWS CLI v2 + `aws configure sso` -> profile `samwich` (SSO session `samwich`); get-caller-identity
      returns 084828595191 as `AWSReservedSSO_AdministratorAccess_.../samuel`. Renew: `aws sso login --profile samwich`.
      Skipped `aws configure agent-toolkit` (it signs with the DEFAULT profile + installs globally); revisit later pinned to `samwich`.
-2. EC2 instance: small Ubuntu, no inbound ports, SSM access, Tailscale joined
+2. EC2 instance (`samwich-bambuddy`)
+   - [ ] 2.1 Check account plan (Free vs Paid) and credits; a Free plan account closes after 6 months unless upgraded
+   - [ ] 2.2 IAM role `samwich-bambuddy-ec2` (EC2 trust; AmazonSSMManagedInstanceCore only for now)
+   - [ ] 2.3 Launch: t4g.small (arm64, 2 GiB; Bambuddy publishes arm64 images), Ubuntu Server 24.04 LTS arm64,
+     20 GiB gp3, default VPC + public IPv4 (outbound only), security group with NO inbound rules,
+     no key pair, IMDSv2 required, instance role from 2.2. Est. ~$17.50/mo (instance ~$12.26 +
+     public IPv4 ~$3.65 + gp3 ~$1.60), covered by credits while they last
+   - [ ] 2.4 Connect with Session Manager (console + `aws ssm start-session --profile samwich`)
+   - [ ] 2.5 Tailscale joined (tag the node; Tailscale SSH off), OS updates + unattended-upgrades
 3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
    new CA cert into slicers' printer.cer; names start with `zz` (sort last in Bambu Studio)
 4. Bridge + processor: Bambuddy archive -> S3 -> Lambda -> Notion row
