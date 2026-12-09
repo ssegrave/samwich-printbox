@@ -124,8 +124,8 @@ Customer slicer --(FTPS/MQTT, access code)--> EC2: Bambuddy virtual printer (Que
 | Queue source of truth | Supabase | Notion for now. **Open:** Supabase vs an AWS-native store (fits Amplify Gen 2) when the website starts |
 | Validator language | TypeScript Lambda | **Open:** a Python Lambda could reuse `watcher.py`'s `parse_3mf` |
 
-Ideas from this spec worth folding into CLOUD.md stage 4 even before customers exist
-(**open - Samuel to confirm**):
+Ideas from this spec folded into CLOUD.md stage 4 (adopted Dec 9 2026):
+
 - S3 prefixes `incoming/` -> `approved/` | `rejected/`, versioning on, public access blocked.
 - EC2 instance role can only `PutObject` to `incoming/`; validation and the Notion write
   happen in a Lambda, so the Notion token never lives on the EC2 box.

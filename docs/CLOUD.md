@@ -33,7 +33,12 @@ steps only when asked.
 2. EC2 instance: small Ubuntu, no inbound ports, SSM access, Tailscale joined
 3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
    new CA cert into slicers' printer.cer; names start with `zz` (sort last in Bambu Studio)
-4. Bridge + processor on EC2: Bambuddy archive -> S3 -> Notion row
+4. Bridge + processor: Bambuddy archive -> S3 -> Lambda -> Notion row
+   - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
+   - EC2 instance role may only `s3:PutObject` to `incoming/` (no read/list/delete)
+   - Lambda on `incoming/` uploads: validate (reuse `parse_3mf`), move to approved/rejected,
+     write the Notion row. Notion token lives with the Lambda (Secrets Manager), never on EC2
+   - EC2 requires IMDSv2 (set at launch in stage 2)
 5. Opener update: download job file from S3 on click
 6. Virtual H3C (second IP reachable over Tailscale)
 7. Retire samdesk Bambuddy + watcher; update docs
