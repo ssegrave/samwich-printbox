@@ -38,5 +38,8 @@ steps only when asked.
 6. Virtual H3C (second IP reachable over Tailscale)
 7. Retire samdesk Bambuddy + watcher; update docs
 
+Related: `docs/INTAKE_SPEC.md` (customer intake design from the Bambuddy vs SimplyPrint
+chat; S3 incoming/approved/rejected + Lambda validator ideas for stage 4).
+
 Not moving: printer status monitor (needs the home LAN) - stays at home until an
 always-on home device exists.
