@@ -37,7 +37,7 @@ steps only when asked.
 2. EC2 instance (`samwich-bambuddy`)
    - [x] 2.1 Account plan: pre-existing account, outside the free window -> on-demand pricing (~$17.50/mo for stage 2;
      $20 budget is tight - consider $25)
-   - [ ] 2.2 IAM role `samwich-bambuddy-ec2` (EC2 trust; AmazonSSMManagedInstanceCore only for now)
+   - [x] 2.2 IAM role `samwich-bambuddy-ec2` (EC2 trust; AmazonSSMManagedInstanceCore only for now)
    - [ ] 2.3 Launch: t4g.small (arm64, 2 GiB; Bambuddy publishes arm64 images), Ubuntu Server 24.04 LTS arm64,
      20 GiB gp3, default VPC + public IPv4 (outbound only), security group with NO inbound rules,
      no key pair, IMDSv2 required, instance role from 2.2. Est. ~$17.50/mo (instance ~$12.26 +
