@@ -23,8 +23,11 @@ launches the right slicer locally, where Samuel confirms AMS mapping and prints.
 Before ANY AWS command, read `docs/CLOUD.md` and follow its guardrails: always
 `--profile samwich`, never the default profile (may be Higher Logic work creds), and
 `aws sts get-caller-identity --profile samwich` must show account `084828595191`
-(us-east-1) before anything that creates/changes/deletes. Samuel does console steps
-himself to learn; explain what each command does and ask before creating resources.
+(us-east-1) before anything that creates/changes/deletes.
+**For every cloud step, first ask Samuel: "do it yourself (I'll guide) or have me do it?"**
+Either way, explain what the step does and why; get a yes before creating, changing or
+deleting resources. How Claude acts on AWS: Claude Code with the `samwich` CLI profile
+(preferred), or the AWS console in Samuel's Chrome via Claude in Chrome.
 
 ## Machines
 - samdesk (Windows 11) and Samuel's laptop (Windows): Python 3.10+ via `py`, Git for Windows.

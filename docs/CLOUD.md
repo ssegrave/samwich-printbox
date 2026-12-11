@@ -1,8 +1,9 @@
 # Cloud setup (AWS) - log and guardrails
 
 Moving the always-on parts (Bambuddy virtual printers + PrintBox processor) off samdesk
-onto AWS, done by hand step by step so Samuel learns each piece. Claude Code runs CLI
-steps only when asked.
+onto AWS, step by step so Samuel learns each piece. **Each step: Claude asks "do it
+yourself (guided) or have me do it?"** (decided Dec 11 2026). Claude acts through Claude
+Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome).
 
 ## Account
 | Item | Value |
