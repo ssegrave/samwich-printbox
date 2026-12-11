@@ -39,10 +39,13 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
    - [x] 2.1 Account plan: pre-existing account, outside the free window -> on-demand pricing (~$17.50/mo for stage 2;
      $20 budget is tight - consider $25)
    - [x] 2.2 IAM role `samwich-bambuddy-ec2` (EC2 trust; AmazonSSMManagedInstanceCore only for now)
-   - [ ] 2.3 Launch: t4g.small (arm64, 2 GiB; Bambuddy publishes arm64 images), Ubuntu Server 24.04 LTS arm64,
-     20 GiB gp3, default VPC + public IPv4 (outbound only), security group with NO inbound rules,
-     no key pair, IMDSv2 required, instance role from 2.2. Est. ~$17.50/mo (instance ~$12.26 +
-     public IPv4 ~$3.65 + gp3 ~$1.60)
+   - [x] 2.3 Launched Dec 11 2026: `i-07577598f5d257a36` (`samwich-bambuddy`), t4g.small, Ubuntu Server 26.04 LTS
+     arm64 (ami-0fbc1db1a5dcfb112), 20 GiB gp3 encrypted (aws/ebs), default VPC + public IPv4 (outbound only),
+     SG `samwich-bambuddy-sg` with NO inbound rules, no key pair, IMDSv2 required (hop limit 2),
+     credits Standard, termination protection on, role `samwich-bambuddy-ec2`. S3 Files: none (stage 4 uploads
+     instead; a mount would break the put-only design). ~$17.50/mo on-demand
+   - [ ] 2.3b Audit leftovers from the account's earlier use (instances/volumes/EIPs in us-east-1 + us-east-2,
+     SGs launch-wizard-1/2, instance profiles aws-elasticbeanstalk-ec2-role, DemoRoleForEC2); raise budget to $25
    - [ ] 2.4 Connect with Session Manager (console + `aws ssm start-session --profile samwich`)
    - [ ] 2.5 Tailscale joined (tag the node; Tailscale SSH off), OS updates + unattended-upgrades
 3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
