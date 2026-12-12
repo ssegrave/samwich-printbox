@@ -63,5 +63,17 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
 Related: `docs/INTAKE_SPEC.md` (customer intake design from the Bambuddy vs SimplyPrint
 chat; S3 incoming/approved/rejected + Lambda validator ideas for stage 4).
 
+## What runs where (end state)
+| Piece | Where | Why |
+|---|---|---|
+| Bambuddy virtual printers (intake) | EC2 | Always on; keeps the exposed service off the home network |
+| Processor (validate + Notion row) | Lambda (stage 4) | Replaces the samdesk watcher; no server to keep on |
+| Opener (`localhost:8765`) | Each PC Samuel slices on | Launches the local slicer; only needed while that PC is in use (stage 5: pulls from S3) |
+| Printer status monitor | Always-on home device | Needs the printers' LAN MQTT. Only piece that needs a home server (open: check whether Bambu cloud status could replace it) |
+| Claude Code Remote Control | samdesk for now | Convenience; moves to the home device if one is bought |
+
+Open: if Google Drive exports (`PrintBox` folder) stay as a second intake path, something must still watch Drive (keep the
+samdesk watcher, or rclone/Drive -> S3 on EC2). Decide before retiring samdesk (stage 7).
+
 Not moving: printer status monitor (needs the home LAN) - stays at home until an
 always-on home device exists.
