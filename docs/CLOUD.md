@@ -12,7 +12,7 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
 | Account ID | `084828595191` |
 | Region | `us-east-1` (N. Virginia) |
 | CLI profile | `samwich` (IAM Identity Center / SSO, short-lived credentials) |
-| Budget alert | $20/month |
+| Budget alert | `samwich-monthly` $25/month (plus legacy `Big Monthly Budget` $50) |
 
 ## Guardrails (Claude Code: follow every time)
 - **Never use the default AWS profile.** Samuel's PCs may hold Higher Logic (work)
@@ -31,7 +31,7 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
    - [x] 1.2 IAM Identity Center enabled (with AWS Organizations); user `samuel` assigned
      AdministratorAccess on the account; signs in via the access portal (IPv4 `awsapps.com/start` URL)
    - [ ] 1.2b Retire the old classic IAM user `samuel` (delete access keys + console password, then the user)
-   - [x] 1.3 $20/month budget alert (`samwich-monthly`; emails at 85% + 100% actual, 100% forecast)
+   - [x] 1.3 Budget alert. (Dec 13 audit: `samwich-monthly` didn't actually exist; created then at $25 - see 2.3b.)
    - [x] 1.4 AWS CLI v2 + `aws configure sso` -> profile `samwich` (SSO session `samwich`); get-caller-identity
      returns 084828595191 as `AWSReservedSSO_AdministratorAccess_.../samuel`. Renew: `aws sso login --profile samwich`.
      Skipped `aws configure agent-toolkit` (it signs with the DEFAULT profile + installs globally); revisit later pinned to `samwich`.
@@ -44,8 +44,15 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
      SG `samwich-bambuddy-sg` with NO inbound rules, no key pair, IMDSv2 required (hop limit 2),
      credits Standard, termination protection on, role `samwich-bambuddy-ec2`. S3 Files: none (stage 4 uploads
      instead; a mount would break the put-only design). ~$17.50/mo on-demand
-   - [ ] 2.3b Audit leftovers from the account's earlier use (instances/volumes/EIPs in us-east-1 + us-east-2,
-     SGs launch-wizard-1/2, instance profiles aws-elasticbeanstalk-ec2-role, DemoRoleForEC2); raise budget to $25
+   - [x] 2.3b Dec 13 2026 leftover audit (us-east-1 + us-east-2). No other instances/volumes/EIPs/snapshots/AMIs/
+     NAT/ELB/Beanstalk/RDS. Created budget `samwich-monthly` $25 (emails at 85% + 100% actual, 100% forecast);
+     deleted legacy $10 + $1 (zero-spend) budgets, kept `Big Monthly Budget` $50 as backstop. Deleted unused SGs
+     launch-wizard-1/2 (use1), launch-wizard-1 (use2), demo-sg-load-balancer, demo-database-rds, rds-postgresql,
+     app-dev-server; instance profiles + roles aws-elasticbeakstalk-ec2-role (sic) and DemoRoleForEC2; key pairs
+     dev-app-server, EC2 Tutorial. Left alone (other projects): Amplify/CDK/Lambda/StepFunctions/TickTick roles,
+     secret TickTickToken (in use). Open: active long-lived access keys on IAM users `amplify-dev`, `heyhey-admin`
+     (and `samuel`, = 1.2b); ~$0.34/mo RDS ChargedBackupUsage with no snapshots in use1/use2 (another region?).
+     The laptop (SAMTOP) now also has AWS CLI v2 + profile `samwich`.
    - [ ] 2.4 Connect with Session Manager (console + `aws ssm start-session --profile samwich`)
    - [ ] 2.5 Tailscale joined (tag the node; Tailscale SSH off), OS updates + unattended-upgrades
 3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
