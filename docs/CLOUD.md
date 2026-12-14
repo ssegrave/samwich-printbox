@@ -96,7 +96,15 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      names the private IP while slicers connect to the EIP (does the slicer care?).
    - [~] 3.4 Dec 14 2026: SG `sg-0e89fa853c085f934` inbound TCP 3000, 3002, 8883, 990, 50000-50009 from
      104.228.174.178/32 only (Samuel's home IP; rule descriptions say "stage 3.4 test"; update if the home IP
-     changes). Checked from samdesk: 3000/3002/8883/990 open, 8000 closed. Still to do: Checkpoint: Samuel imports the CA cert, adds the
+     changes). Checked from samdesk: 3000/3002/8883/990 open, 8000 closed.
+     **Bambu Studio passed (Dec 14):** CA installed via the cert card's Windows script; printer added by IP
+     3.230.59.163 + personal code; MQTT TLS auth OK (private-IP cert SAN not a problem); Send of
+     `Cube02ProfileMini.gcode.3mf` OK over FTPS, EPSV data ports 50002/50009 (so PASV/advertise env works).
+     Bambu Studio first uploads a 16-byte `verify_job` probe. On disk: lands in
+     `/app/data/virtual_printer/uploads/1/<name>`, then moved to `/app/data/archive/library/files/<uuid>.3mf`
+     (+ thumbnail in `archive/library/thumbnails/`); original name only in Bambuddy's DB -> stage 4 bridge
+     should use Bambuddy's API (or its event), not a folder watch. OrcaSlicer connected (MQTT auth OK) but its
+     Send is untested. FTP listing of other files: still unanswered (5.1). Original plan for this step: Checkpoint: Samuel imports the CA cert, adds the
      printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it lands in the VP File Manager (note the on-disk path + whether FTP lists other files)
 4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> Notion row
    - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
