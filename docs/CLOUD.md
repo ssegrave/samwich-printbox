@@ -94,7 +94,9 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      fields: env vars `VIRTUAL_PRINTER_ADVERTISE_ADDRESS` / `VIRTUAL_PRINTER_PASV_ADDRESS` = 3.230.59.163 in the
      compose file (backup `docker-compose.yml.bak-20261214` on the instance). To check at 3.4: the VP's TLS cert
      names the private IP while slicers connect to the EIP (does the slicer care?).
-   - [ ] 3.4 SG: VP ports from Samuel's home IP /32 only. Checkpoint: Samuel imports the CA cert, adds the
+   - [~] 3.4 Dec 14 2026: SG `sg-0e89fa853c085f934` inbound TCP 3000, 3002, 8883, 990, 50000-50009 from
+     104.228.174.178/32 only (Samuel's home IP; rule descriptions say "stage 3.4 test"; update if the home IP
+     changes). Checked from samdesk: 3000/3002/8883/990 open, 8000 closed. Still to do: Checkpoint: Samuel imports the CA cert, adds the
      printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it lands in the VP File Manager (note the on-disk path + whether FTP lists other files)
 4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> Notion row
    - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
