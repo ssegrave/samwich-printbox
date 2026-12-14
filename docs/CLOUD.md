@@ -104,11 +104,10 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      hotspot, a second person's slicer sends a job that arrives as approved/rejected in Notion
    - [ ] 5.3 Sender how-to (CA cert script, add-by-IP, personal code); revoke = disable that user
 6. Opener update: download job file from S3 on click
-7. Virtual H3C (second VP = second private IP + second Elastic IP, ~$3.65/mo more)
+7. Virtual H3C + A1 (each extra VP = another private IP + Elastic IP, ~$3.65/mo each, so ~$7.30/mo for both)
    - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
-     the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`.
-   - **Open (Dec 14):** Samuel has 3 printers; repo knows Telemachus (P1S) + Mordecai (H3C). Third model? Same
-     model as an existing one = no extra VP; a new model = one more VP + EIP.
+     the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`, `zz Samwich A1`.
+   - Printers (Dec 14): Telemachus = P1S, Mordecai = H3C, Remy = A1 -> three models, three VPs.
 8. Retire samdesk Bambuddy + watcher; update docs
 
 Related: `docs/INTAKE_SPEC.md` (customer intake design from the Bambuddy vs SimplyPrint
