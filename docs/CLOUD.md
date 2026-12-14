@@ -105,6 +105,10 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
    - [ ] 5.3 Sender how-to (CA cert script, add-by-IP, personal code); revoke = disable that user
 6. Opener update: download job file from S3 on click
 7. Virtual H3C (second VP = second private IP + second Elastic IP, ~$3.65/mo more)
+   - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
+     the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`.
+   - **Open (Dec 14):** Samuel has 3 printers; repo knows Telemachus (P1S) + Mordecai (H3C). Third model? Same
+     model as an existing one = no extra VP; a new model = one more VP + EIP.
 8. Retire samdesk Bambuddy + watcher; update docs
 
 Related: `docs/INTAKE_SPEC.md` (customer intake design from the Bambuddy vs SimplyPrint
