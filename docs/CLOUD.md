@@ -67,7 +67,7 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
 
 Design (Dec 13 2026, from the Bambuddy wiki `wiki.bambuddy.cool/features/virtual-printer`): one public virtual
 printer with Bambuddy user authentication on (each person gets a personal 8-digit slicer code, revocable),
-**Review mode** (uploads wait for Samuel; never forwarded to a printer), no real printers in Bambuddy. Each VP
+**File Manager mode** (uploads saved to the VP folder for the stage 4 bridge; never forwarded to a printer; review = Lambda + Samuel in the slicer, not a Bambuddy click; changed from Review Dec 14), no real printers in Bambuddy. Each VP
 needs its own IP, so one shared VP keeps it to one public IP. Senders must still add Bambuddy's CA cert to their
 slicer's `printer.cer` (again after slicer updates) and add the printer by IP + code (no discovery over the
 internet). FTP data is unencrypted on the slicer side (acceptable for print files). Access-code lockout: 5 wrong
@@ -86,10 +86,10 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      Web UI (:8000, all interfaces; SG blocks it) via:
      `aws ssm start-session --target i-07577598f5d257a36 --document-name AWS-StartPortForwardingSession --parameters "portNumber=8000,localPortNumber=18000" --profile samwich`
      then http://localhost:18000. Update: bump tag, `docker compose pull && docker compose up -d` (no in-app updates in Docker).
-   - [ ] 3.3 Configure: user auth on; VP `zz Samwich Shop` (P1S), Review mode, bound to the private IP,
+   - [ ] 3.3 Configure: user auth on; VP `zz Samwich Shop` (P1S), File Manager mode, bound to the private IP,
      advertise/PASV address = Elastic IP, passive range 50000-50009; download the CA cert
    - [ ] 3.4 SG: VP ports from Samuel's home IP /32 only. Checkpoint: Samuel imports the CA cert, adds the
-     printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it shows up in Review
+     printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it lands in the VP File Manager (note the on-disk path + whether FTP lists other files)
 4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> Notion row
    - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
    - EC2 instance role may only `s3:PutObject` to `incoming/` (no read/list/delete)

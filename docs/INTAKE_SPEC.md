@@ -121,7 +121,7 @@ Customer slicer --(FTPS/MQTT, access code)--> EC2: Bambuddy virtual printer (Que
 |---|---|---|
 | Repo | New repo `samwich-print-intake` | Cloud move stays in `samwich-printbox`; the Samwich Shop website gets its own repo later |
 | Who sends jobs | Customers, over the public internet | **Customers over the public internet, no Tailscale** (changed Dec 13 2026; was "Samuel over Tailscale"). Public VP ports open only at CLOUD.md stage 5, after the validator (stage 4) |
-| Virtual printers | One per customer, each with its own access code, Queue mode | **One shared VP with Bambuddy user auth** (personal 8-digit code per person, revocable), **Review mode**. Each VP needs its own IP, so per-customer VPs would mean one Elastic IP each (Dec 13 2026) |
+| Virtual printers | One per customer, each with its own access code, Queue mode | **One shared VP with Bambuddy user auth** (personal 8-digit code per person, revocable), **File Manager mode** (was Review until Dec 14). Each VP needs its own IP, so per-customer VPs would mean one Elastic IP each (Dec 13 2026) |
 | Deploys | GitHub Actions + OIDC from day one | Manual console + CLI with the `samwich` SSO profile while learning; OIDC deploys later |
 | Queue source of truth | Supabase | Notion for now. **Open:** Supabase vs an AWS-native store (fits Amplify Gen 2) when the website starts |
 | Validator language | TypeScript Lambda | **Open:** a Python Lambda could reuse `watcher.py`'s `parse_3mf` |
