@@ -74,8 +74,12 @@ internet). FTP data is unencrypted on the slicer side (acceptable for print file
 codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people who don't want the cert step.
 
 3. Bambuddy on EC2, not public yet
-   - [ ] 3.1 Elastic IP for the instance (stable address for senders + FTP passive advertise; replaces the
-     auto-assigned public IPv4, same ~$3.65/mo)
+   - [x] 3.1 Dec 14 2026: Elastic IP `3.230.59.163` (`eipalloc-0a4f09e20d8e427bc`, tag Name=samwich-bambuddy)
+     -> i-07577598f5d257a36, private IP 172.31.8.238; reassociation not allowed. Same ~$3.65/mo as the auto IP it
+     replaced (all public IPv4 is billed). **If the instance is ever deleted, release the EIP** (unattached = still billed).
+   - Domain (decide by stage 5): account already has `ssegrave.com` + `heyhey.me` in Route 53 (auto-renew). Options:
+     buy a Samwich Shop domain in Route 53, or use e.g. `print.ssegrave.com` for now. A record -> the EIP; slicers'
+     Add Printer takes an IP only, so the name is for people/instructions. Website + web upload form use it later.
    - [ ] 3.2 Docker + Bambuddy (host networking); data on the EBS volume; web UI only via SSM port forwarding
    - [ ] 3.3 Configure: user auth on; VP `zz Samwich Shop` (P1S), Review mode, bound to the private IP,
      advertise/PASV address = Elastic IP, passive range 50000-50009; download the CA cert
