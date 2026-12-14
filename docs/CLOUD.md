@@ -22,7 +22,11 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
   If it doesn't, stop and tell Samuel.
 - **Ask before creating resources** and say what will be created, in which account/region.
 - No long-lived access keys (no IAM user keys, never root keys). Use `aws sso login --profile samwich`.
-- No public inbound ports on EC2: admin via SSM Session Manager, slicers reach Bambuddy over Tailscale.
+- **Public inbound = virtual-printer ports only** (decided Dec 13 2026: people send jobs without installing
+  Tailscale; EC2 is what isolates them from the home network). Allowed: TCP 3000, 3002 (bind), 8883 (MQTT),
+  990 (FTPS), the VP's FTP passive range (50000-50009). Opened to 0.0.0.0/0 only at stage 5, with Samuel's yes;
+  before that, only Samuel's home IP /32 for testing. **Never public:** Bambuddy web UI, SSH, anything else.
+  Admin via SSM Session Manager (web UI via SSM port forwarding). Tailscale is optional, Samuel only.
 - CDK stacks (later) pin `env: { account: "084828595191", region: "us-east-1" }`.
 
 ## Stages
@@ -59,22 +63,40 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
      open a new terminal afterwards (VS Code terminals keep the old PATH until VS Code restarts).
    - [x] 2.5 Dec 13 2026 (via SSM send-command): OS already current (0 upgradable, no reboot needed, kernel
      7.0.0-1021-aws); unattended-upgrades installed, `20auto-upgrades` = daily lists + daily unattended upgrade,
-     apt-daily timers enabled. Tailscale moved to 3.0 (nothing uses it until Bambuddy runs).
-3. Bambuddy on EC2
-   - [ ] 3.0 Tailscale first: join the instance via `tailscale up` login link (no auth key in SSM history), tag
-     `tag:samwich` (add to tagOwners), Tailscale SSH off, key expiry n/a for tagged node; install Tailscale on each
-     slicing PC. Why: slicers reach the virtual printers at the 100.x address from anywhere, SG keeps 0 inbound rules.
-   - Then: Bambuddy (Docker, host networking); virtual P1S bound to the Tailscale IP;
-   new CA cert into slicers' printer.cer; names start with `zz` (sort last in Bambu Studio)
-4. Bridge + processor: Bambuddy archive -> S3 -> Lambda -> Notion row
+     apt-daily timers enabled. (Tailscale dropped Dec 13: public virtual printer instead, see guardrails.)
+
+Design (Dec 13 2026, from the Bambuddy wiki `wiki.bambuddy.cool/features/virtual-printer`): one public virtual
+printer with Bambuddy user authentication on (each person gets a personal 8-digit slicer code, revocable),
+**Review mode** (uploads wait for Samuel; never forwarded to a printer), no real printers in Bambuddy. Each VP
+needs its own IP, so one shared VP keeps it to one public IP. Senders must still add Bambuddy's CA cert to their
+slicer's `printer.cer` (again after slicer updates) and add the printer by IP + code (no discovery over the
+internet). FTP data is unencrypted on the slicer side (acceptable for print files). Access-code lockout: 5 wrong
+codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people who don't want the cert step.
+
+3. Bambuddy on EC2, not public yet
+   - [ ] 3.1 Elastic IP for the instance (stable address for senders + FTP passive advertise; replaces the
+     auto-assigned public IPv4, same ~$3.65/mo)
+   - [ ] 3.2 Docker + Bambuddy (host networking); data on the EBS volume; web UI only via SSM port forwarding
+   - [ ] 3.3 Configure: user auth on; VP `zz Samwich Shop` (P1S), Review mode, bound to the private IP,
+     advertise/PASV address = Elastic IP, passive range 50000-50009; download the CA cert
+   - [ ] 3.4 SG: VP ports from Samuel's home IP /32 only. Checkpoint: Samuel imports the CA cert, adds the
+     printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it shows up in Review
+4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> Notion row
    - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
    - EC2 instance role may only `s3:PutObject` to `incoming/` (no read/list/delete)
-   - Lambda on `incoming/` uploads: validate (reuse `parse_3mf`), move to approved/rejected,
-     write the Notion row. Notion token lives with the Lambda (Secrets Manager), never on EC2
+   - Lambda on `incoming/` uploads: validate (reuse `parse_3mf`; INTAKE_SPEC Phase 1 checks), move to
+     approved/rejected, write the Notion row. Notion token lives with the Lambda (Secrets Manager), never on EC2
+   - Move each upload out of the VP's FTP area right after handoff (other senders mustn't list it)
    - EC2 requires IMDSv2 (set at launch in stage 2)
-5. Opener update: download job file from S3 on click
-6. Virtual H3C (second IP reachable over Tailscale)
-7. Retire samdesk Bambuddy + watcher; update docs
+5. Go public (Samuel's yes required)
+   - [ ] 5.1 Hardening first: Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
+     answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"
+   - [ ] 5.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
+     hotspot, a second person's slicer sends a job that arrives as approved/rejected in Notion
+   - [ ] 5.3 Sender how-to (CA cert script, add-by-IP, personal code); revoke = disable that user
+6. Opener update: download job file from S3 on click
+7. Virtual H3C (second VP = second private IP + second Elastic IP, ~$3.65/mo more)
+8. Retire samdesk Bambuddy + watcher; update docs
 
 Related: `docs/INTAKE_SPEC.md` (customer intake design from the Bambuddy vs SimplyPrint
 chat; S3 incoming/approved/rejected + Lambda validator ideas for stage 4).
@@ -82,14 +104,14 @@ chat; S3 incoming/approved/rejected + Lambda validator ideas for stage 4).
 ## What runs where (end state)
 | Piece | Where | Why |
 |---|---|---|
-| Bambuddy virtual printers (intake) | EC2 | Always on; keeps the exposed service off the home network |
+| Bambuddy virtual printer (intake, public) | EC2 | Always on; anyone with a code can send; isolated from the home network |
 | Processor (validate + Notion row) | Lambda (stage 4) | Replaces the samdesk watcher; no server to keep on |
 | Opener (`localhost:8765`) | Each PC Samuel slices on | Launches the local slicer; only needed while that PC is in use (stage 5: pulls from S3) |
 | Printer status monitor | Always-on home device | Needs the printers' LAN MQTT. Only piece that needs a home server (open: check whether Bambu cloud status could replace it) |
 | Claude Code Remote Control | samdesk for now | Convenience; moves to the home device if one is bought |
 
 Open: if Google Drive exports (`PrintBox` folder) stay as a second intake path, something must still watch Drive (keep the
-samdesk watcher, or rclone/Drive -> S3 on EC2). Decide before retiring samdesk (stage 7).
+samdesk watcher, or rclone/Drive -> S3 on EC2). Decide before retiring samdesk (stage 8).
 
 Not moving: printer status monitor (needs the home LAN) - stays at home until an
 always-on home device exists.

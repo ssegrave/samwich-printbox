@@ -110,7 +110,8 @@ Customer slicer --(FTPS/MQTT, access code)--> EC2: Bambuddy virtual printer (Que
 - Whether the Bambuddy virtual printer exposes FTP listing/download to clients.
 - Bambuddy webhook payload and whether it fires on virtual-printer uploads.
 - H3C multi-tool temperature commands to include in the scan.
-- Passive FTP advertising a public (Elastic) IP on EC2.
+- Passive FTP advertising a public (Elastic) IP on EC2. (Bambuddy has `VIRTUAL_PRINTER_PASV_ADDRESS` /
+  `VIRTUAL_PRINTER_ADVERTISE_ADDRESS`; verify they work with host networking at CLOUD.md 3.3.)
 
 ---
 
@@ -119,7 +120,8 @@ Customer slicer --(FTPS/MQTT, access code)--> EC2: Bambuddy virtual printer (Que
 | Topic | This spec said | Current plan |
 |---|---|---|
 | Repo | New repo `samwich-print-intake` | Cloud move stays in `samwich-printbox`; the Samwich Shop website gets its own repo later |
-| Who sends jobs | Customers, over the public internet | **Samuel first, over Tailscale, no public ports** (CLOUD.md stages 2-7). Customer intake is a later stage with its own security review |
+| Who sends jobs | Customers, over the public internet | **Customers over the public internet, no Tailscale** (changed Dec 13 2026; was "Samuel over Tailscale"). Public VP ports open only at CLOUD.md stage 5, after the validator (stage 4) |
+| Virtual printers | One per customer, each with its own access code, Queue mode | **One shared VP with Bambuddy user auth** (personal 8-digit code per person, revocable), **Review mode**. Each VP needs its own IP, so per-customer VPs would mean one Elastic IP each (Dec 13 2026) |
 | Deploys | GitHub Actions + OIDC from day one | Manual console + CLI with the `samwich` SSO profile while learning; OIDC deploys later |
 | Queue source of truth | Supabase | Notion for now. **Open:** Supabase vs an AWS-native store (fits Amplify Gen 2) when the website starts |
 | Validator language | TypeScript Lambda | **Open:** a Python Lambda could reuse `watcher.py`'s `parse_3mf` |
