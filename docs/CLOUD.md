@@ -57,8 +57,14 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
      (`aws ssm start-session --target i-07577598f5d257a36 --profile samwich`); SSM agent 3.3.4793.0 Online, no
      inbound ports. CLI needs the Session Manager plugin (`winget install Amazon.SessionManagerPlugin`, admin);
      open a new terminal afterwards (VS Code terminals keep the old PATH until VS Code restarts).
-   - [ ] 2.5 Tailscale joined (tag the node; Tailscale SSH off), OS updates + unattended-upgrades
-3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
+   - [x] 2.5 Dec 13 2026 (via SSM send-command): OS already current (0 upgradable, no reboot needed, kernel
+     7.0.0-1021-aws); unattended-upgrades installed, `20auto-upgrades` = daily lists + daily unattended upgrade,
+     apt-daily timers enabled. Tailscale moved to 3.0 (nothing uses it until Bambuddy runs).
+3. Bambuddy on EC2
+   - [ ] 3.0 Tailscale first: join the instance via `tailscale up` login link (no auth key in SSM history), tag
+     `tag:samwich` (add to tagOwners), Tailscale SSH off, key expiry n/a for tagged node; install Tailscale on each
+     slicing PC. Why: slicers reach the virtual printers at the 100.x address from anywhere, SG keeps 0 inbound rules.
+   - Then: Bambuddy (Docker, host networking); virtual P1S bound to the Tailscale IP;
    new CA cert into slicers' printer.cer; names start with `zz` (sort last in Bambu Studio)
 4. Bridge + processor: Bambuddy archive -> S3 -> Lambda -> Notion row
    - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
