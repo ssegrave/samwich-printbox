@@ -18,6 +18,10 @@ services:
       - PUID=1000
       - PGID=1000
       - PORT=8000
+      # The instance only sees its private IP; slicers reach it on the Elastic IP.
+      # Tells slicers where to upload (MQTT status) and where to open FTP passive data.
+      - VIRTUAL_PRINTER_ADVERTISE_ADDRESS=3.230.59.163
+      - VIRTUAL_PRINTER_PASV_ADDRESS=3.230.59.163
     restart: unless-stopped
     stop_grace_period: 30s
 volumes:

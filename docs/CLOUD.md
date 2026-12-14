@@ -86,8 +86,14 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      Web UI (:8000, all interfaces; SG blocks it) via:
      `aws ssm start-session --target i-07577598f5d257a36 --document-name AWS-StartPortForwardingSession --parameters "portNumber=8000,localPortNumber=18000" --profile samwich`
      then http://localhost:18000. Update: bump tag, `docker compose pull && docker compose up -d` (no in-app updates in Docker).
-   - [ ] 3.3 Configure: user auth on; VP `zz Samwich P1S` (name TBC), File Manager mode, bound to the private IP,
-     advertise/PASV address = Elastic IP, passive range 50000-50009; download the CA cert
+   - [x] 3.3 Dec 14 2026: user auth on (admin user; personal slicer code under Settings -> Virtual Printer);
+     CA `Virtual Printer CA 2EA32753` downloaded. VP `zz P1S Samwich Shop` (id 1, serial `01P00A391800001`,
+     model C12 = P1S), File Manager mode, folder "Virtual Printer (shared)", target None, bind 172.31.8.238,
+     Network Interface Override = default. Listens 3000/3002/8883/990 (+ SSDP 2021) on the private IP; passive
+     range is set by VP id (id 1 = 50000-50009, id 2 = 50010-50019 ...). Advertise/PASV address are NOT UI
+     fields: env vars `VIRTUAL_PRINTER_ADVERTISE_ADDRESS` / `VIRTUAL_PRINTER_PASV_ADDRESS` = 3.230.59.163 in the
+     compose file (backup `docker-compose.yml.bak-20261214` on the instance). To check at 3.4: the VP's TLS cert
+     names the private IP while slicers connect to the EIP (does the slicer care?).
    - [ ] 3.4 SG: VP ports from Samuel's home IP /32 only. Checkpoint: Samuel imports the CA cert, adds the
      printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it lands in the VP File Manager (note the on-disk path + whether FTP lists other files)
 4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> Notion row
