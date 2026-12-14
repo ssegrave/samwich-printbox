@@ -80,7 +80,12 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
    - Domain (decide by stage 5): account already has `ssegrave.com` + `heyhey.me` in Route 53 (auto-renew). Options:
      buy a Samwich Shop domain in Route 53, or use e.g. `print.ssegrave.com` for now. A record -> the EIP; slicers'
      Add Printer takes an IP only, so the name is for people/instructions. Website + web upload form use it later.
-   - [ ] 3.2 Docker + Bambuddy (host networking); data on the EBS volume; web UI only via SSM port forwarding
+   - [x] 3.2 Dec 14 2026 (via SSM send-command): Docker 29.10.2 + Compose v5.8.1 from Docker's apt repo
+     (Ubuntu `resolute`); Bambuddy `ghcr.io/maziggy/bambuddy:1.4.0` (arm64) from `/opt/bambuddy/docker-compose.yml`
+     (copy in `cloud/bambuddy/`), host networking, NET_BIND_SERVICE, volumes bambuddy_data/_logs, TZ America/New_York.
+     Web UI (:8000, all interfaces; SG blocks it) via:
+     `aws ssm start-session --target i-07577598f5d257a36 --document-name AWS-StartPortForwardingSession --parameters "portNumber=8000,localPortNumber=18000" --profile samwich`
+     then http://localhost:18000. Update: bump tag, `docker compose pull && docker compose up -d` (no in-app updates in Docker).
    - [ ] 3.3 Configure: user auth on; VP `zz Samwich Shop` (P1S), Review mode, bound to the private IP,
      advertise/PASV address = Elastic IP, passive range 50000-50009; download the CA cert
    - [ ] 3.4 SG: VP ports from Samuel's home IP /32 only. Checkpoint: Samuel imports the CA cert, adds the
