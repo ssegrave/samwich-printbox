@@ -53,7 +53,10 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
      secret TickTickToken (in use). Open: active long-lived access keys on IAM users `amplify-dev`, `heyhey-admin`
      (and `samuel`, = 1.2b); ~$0.34/mo RDS ChargedBackupUsage with no snapshots in use1/use2 (another region?).
      The laptop (SAMTOP) now also has AWS CLI v2 + profile `samwich`.
-   - [ ] 2.4 Connect with Session Manager (console + `aws ssm start-session --profile samwich`)
+   - [x] 2.4 Dec 13 2026: Session Manager works from the console and the CLI
+     (`aws ssm start-session --target i-07577598f5d257a36 --profile samwich`); SSM agent 3.3.4793.0 Online, no
+     inbound ports. CLI needs the Session Manager plugin (`winget install Amazon.SessionManagerPlugin`, admin);
+     open a new terminal afterwards (VS Code terminals keep the old PATH until VS Code restarts).
    - [ ] 2.5 Tailscale joined (tag the node; Tailscale SSH off), OS updates + unattended-upgrades
 3. Bambuddy on EC2 (Docker, host networking); virtual P1S bound to the Tailscale IP;
    new CA cert into slicers' printer.cer; names start with `zz` (sort last in Bambu Studio)
