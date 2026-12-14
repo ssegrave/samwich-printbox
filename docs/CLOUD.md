@@ -104,7 +104,7 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      `/app/data/virtual_printer/uploads/1/<name>`, then moved to `/app/data/archive/library/files/<uuid>.3mf`
      (+ thumbnail in `archive/library/thumbnails/`); original name only in Bambuddy's DB -> stage 4 bridge
      should use Bambuddy's API (or its event), not a folder watch. File shows in the File Manager UI. OrcaSlicer connected (MQTT auth OK);
-     its Send test skipped by Samuel (Dec 14; revisit if Orca users report problems). FTP listing of other files: still unanswered (5.1). Original plan for this step: Checkpoint: Samuel imports the CA cert, adds the
+     its Send test skipped by Samuel (Dec 14; revisit if Orca users report problems). FTP listing: answered, see stage 4 research. Original plan for this step: Checkpoint: Samuel imports the CA cert, adds the
      printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it lands in the VP File Manager (note the on-disk path + whether FTP lists other files)
 4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> Notion row
    - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
@@ -113,9 +113,31 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      approved/rejected, write the Notion row. Notion token lives with the Lambda (Secrets Manager), never on EC2
    - Move each upload out of the VP's FTP area right after handoff (other senders mustn't list it)
    - EC2 requires IMDSv2 (set at launch in stage 2)
+   - **Research (Dec 14, from the Bambuddy 1.4.0 source in the running container):**
+     - No outbound event for "VP file received": notifications cover print/AMS/queue/printer events only, and
+       `/api/v1/webhook/*` is inbound (queue add, printer start/stop). The only push signal is an internal
+       WebSocket `library_files_changed` broadcast (UI refresh, carries no file details).
+     - File Manager REST API (prefix `/api/v1/library`): `GET /files?folder_id=N` (id, filename, file_size,
+       `created_by_username`, created_at, print_name, sliced_for_model...), `GET /files/{id}/download`,
+       `DELETE /files/{id}`, `POST /files/move`. API keys: header `X-API-Key` (or `Bearer bb_...`); reading needs
+       `can_read_status`, delete/move needs `can_manage_library`.
+     - VP uploads are de-duplicated by file hash: re-sending an identical file while it is still in the File
+       Manager creates no new entry ("Same file as ..." in the log).
+     - FTP (answers the 5.1 / INTAKE_SPEC question): the VP's FTP server has no RETR, LIST always returns empty,
+       SIZE always 550, and the upload temp file is deleted once stored. Senders cannot list or download
+       anyone's files over FTP.
+   - **Proposed design:** a small bridge on the EC2 instance (second container in the compose file, Python +
+     boto3) polls `GET /library/files?folder_id=<VP folder>` on localhost every ~30 s with a Bambuddy API key ->
+     for each file: download -> `s3:PutObject incoming/<bambuddy id>-<filename>` with metadata (original name,
+     uploader username, created_at) -> then delete it from Bambuddy (or move it to a "handed off" folder). Put-only
+     role means it can't check S3, so the Lambda must be idempotent (same key re-sent if a delete fails). Rejected:
+     reading Bambuddy's DB/files directly (breaks on upgrades); the WebSocket (no file details, more moving parts).
+   - Sub-steps (proposed): 4.1 S3 bucket + EC2 role put-only on `incoming/`; 4.2 Bambuddy API key (UI);
+     4.3 bridge container + checkpoint (a send lands in S3 `incoming/`); 4.4 Lambda validator + Notion secret;
+     4.5 end-to-end checkpoint (send -> Notion row approved/rejected)
 5. Go public (Samuel's yes required)
    - [ ] 5.1 Hardening first: Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
-     answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"
+     ~~answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"~~ (no: see stage 4 research)
    - [ ] 5.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
      hotspot, a second person's slicer sends a job that arrives as approved/rejected in Notion
    - [ ] 5.3 Sender how-to (CA cert script, add-by-IP, personal code); revoke = disable that user
