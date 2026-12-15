@@ -57,6 +57,14 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
      secret TickTickToken (in use). Open: active long-lived access keys on IAM users `amplify-dev`, `heyhey-admin`
      (and `samuel`, = 1.2b); ~$0.34/mo RDS ChargedBackupUsage with no snapshots in use1/use2 (another region?).
      The laptop (SAMTOP) now also has AWS CLI v2 + profile `samwich`.
+   - [x] 2.3c Dec 15 2026 hey-hey / TickTick cleanup (Samuel's yes; hey-hey project dropped). Deleted: buckets
+     `heyhey-public`, `elasticbeanstalk-us-east-1-...` (had a Deny-DeleteBucket policy), SAM bucket; stacks
+     `amplify-heyhey-sjnse-sandbox-c2f71bdd3f` (AppSync, Cognito, Todo table, 2 buckets), `second-stack`,
+     `aws-sam-cli-managed-default`; Lambdas HeyHeyAPI-* (3), Callback, TickTick-* (3), SendTickTickContact;
+     schedule `TickTick-DailySend` (was still running daily), state machine `HeyHey-TickTick`; secret
+     `TickTickToken` (7-day recovery window, gone Dec 22); TickTick IAM roles (5) + their 5 auto-created policies;
+     IAM user `heyhey-admin` (access key, group membership). Kept: `heyhey.me` domain, CDK bootstrap
+     (`CDKToolkit` + `cdk-hnb659fds-assets-...` bucket, needed for later CDK stacks).
    - [x] 2.4 Dec 13 2026: Session Manager works from the console and the CLI
      (`aws ssm start-session --target i-07577598f5d257a36 --profile samwich`); SSM agent 3.3.4793.0 Online, no
      inbound ports. CLI needs the Session Manager plugin (`winget install Amazon.SessionManagerPlugin`, admin);
