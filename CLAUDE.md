@@ -53,5 +53,8 @@ deleting resources. How Claude acts on AWS: Claude Code with the `samwich` CLI p
   Access codes are in `.env` as `BAMBU_ACCESS_<serial>`.
 - Code changes take effect when the tasks restart: re-run the installer (or sign out/in).
   Other PCs need `git pull` + re-run `windows\install.bat`.
+- **Direction change (Dec 15 2026):** the Notion queue is being replaced by an admin-only queue on
+  **samwichshop.com** (AWS: CDK, S3/CloudFront, Cognito, API Gateway/Lambda, DynamoDB). See docs/CLOUD.md
+  "Plan change". Don't build new Notion features; the samdesk Notion pipeline keeps running until stage 12.
 - Notion Print Jobs DB: https://app.notion.com/p/41eda0e940bf81bc85ebcff87fda6ecf
   (needs internal integration "PrintBox" connected; token goes in `.env`).

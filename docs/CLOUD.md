@@ -24,7 +24,7 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
 - No long-lived access keys (no IAM user keys, never root keys). Use `aws sso login --profile samwich`.
 - **Public inbound = virtual-printer ports only** (decided Dec 13 2026: people send jobs without installing
   Tailscale; EC2 is what isolates them from the home network). Allowed: TCP 3000, 3002 (bind), 8883 (MQTT),
-  990 (FTPS), the VP's FTP passive range (50000-50009). Opened to 0.0.0.0/0 only at stage 5, with Samuel's yes;
+  990 (FTPS), the VP's FTP passive range (50000-50009). Opened to 0.0.0.0/0 only at stage 9 (go public), with Samuel's yes;
   before that, only Samuel's home IP /32 for testing. **Never public:** Bambuddy web UI, SSH, anything else.
   Admin via SSM Session Manager (web UI via SSM port forwarding). Tailscale is optional, Samuel only.
 - CDK stacks (later) pin `env: { account: "084828595191", region: "us-east-1" }`.
@@ -92,7 +92,7 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
    - [x] 3.1 Dec 14 2026: Elastic IP `3.230.59.163` (`eipalloc-0a4f09e20d8e427bc`, tag Name=samwich-bambuddy)
      -> i-07577598f5d257a36, private IP 172.31.8.238; reassociation not allowed. Same ~$3.65/mo as the auto IP it
      replaced (all public IPv4 is billed). **If the instance is ever deleted, release the EIP** (unattached = still billed).
-   - Domain (decide by stage 5): account already has `ssegrave.com` + `heyhey.me` in Route 53 (auto-renew). Options:
+   - Domain: DECIDED Dec 15 - bought `samwichshop.com` (see Plan change). Earlier notes: account already has `ssegrave.com` + `heyhey.me` in Route 53 (auto-renew). Options:
      buy a Samwich Shop domain in Route 53, or use e.g. `print.ssegrave.com` for now. A record -> the EIP; slicers'
      Add Printer takes an IP only, so the name is for people/instructions. Website + web upload form use it later.
    - [x] 3.2 Dec 14 2026 (via SSM send-command): Docker 29.10.2 + Compose v5.8.1 from Docker's apt repo
@@ -121,11 +121,11 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      should use Bambuddy's API (or its event), not a folder watch. File shows in the File Manager UI. OrcaSlicer connected (MQTT auth OK);
      its Send test skipped by Samuel (Dec 14; revisit if Orca users report problems). FTP listing: answered, see stage 4 research. Original plan for this step: Checkpoint: Samuel imports the CA cert, adds the
      printer by IP + personal code, sends a job from Bambu Studio and OrcaSlicer, it lands in the VP File Manager (note the on-disk path + whether FTP lists other files)
-4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> Notion row
+4. Bridge + validator: Bambuddy upload -> S3 -> Lambda -> job item (was: Notion row; changed Dec 15)
    - S3 bucket: prefixes `incoming/` -> `approved/` | `rejected/`; versioning on; public access blocked
    - EC2 instance role may only `s3:PutObject` to `incoming/` (no read/list/delete)
    - Lambda on `incoming/` uploads: validate (reuse `parse_3mf`; INTAKE_SPEC Phase 1 checks), move to
-     approved/rejected, write the Notion row. Notion token lives with the Lambda (Secrets Manager), never on EC2
+     approved/rejected, write the job (originally a Notion row; superseded by the Plan change below)
    - Move each upload out of the VP's FTP area right after handoff (other senders mustn't list it)
    - EC2 requires IMDSv2 (set at launch in stage 2)
    - **Research (Dec 14, from the Bambuddy 1.4.0 source in the running container):**
@@ -138,7 +138,7 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
        `can_read_status`, delete/move needs `can_manage_library`.
      - VP uploads are de-duplicated by file hash: re-sending an identical file while it is still in the File
        Manager creates no new entry ("Same file as ..." in the log).
-     - FTP (answers the 5.1 / INTAKE_SPEC question): the VP's FTP server has no RETR, LIST always returns empty,
+     - FTP (answers the 9.1 / INTAKE_SPEC question): the VP's FTP server has no RETR, LIST always returns empty,
        SIZE always 550, and the upload temp file is deleted once stored. Senders cannot list or download
        anyone's files over FTP.
    - **Proposed design:** a small bridge on the EC2 instance (second container in the compose file, Python +
@@ -163,22 +163,50 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      is anonymous (only personal codes set the uploader). Checkpoint passed 09:59: printer re-added with the
      personal code -> FTP "as user 1" -> `incoming/20261215145836-bb2-...` with `uploaded-by: admin`, trashed in Bambuddy within 30 s.
      Logs: `docker logs -f printbox-bridge` (via SSM shell).
-   - Sub-steps (proposed): 4.1 S3 bucket + EC2 role put-only on `incoming/`; 4.2 Bambuddy API key (UI);
-     4.3 bridge container + checkpoint (a send lands in S3 `incoming/`); 4.4 Lambda validator + Notion secret;
-     4.5 end-to-end checkpoint (send -> Notion row approved/rejected)
-5. Go public (Samuel's yes required)
-   - [ ] 5.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
+   - [ ] 4.4 (changed Dec 15, see "Plan change" below) CDK app + DynamoDB `jobs` table + validator Lambda on
+     `incoming/` (reuse `parse_3mf`; INTAKE_SPEC checks; plate thumbnail to `thumbnails/`; move to
+     approved/rejected; write the job item; idempotent per source file). No Notion, no Secrets Manager.
+   - [ ] 4.5 Checkpoint: a VP send becomes a job item (approved or rejected) with sender + thumbnail
+
+## Plan change (Dec 15 2026): samwichshop.com replaces the Notion queue
+Samuel bought **samwichshop.com** in Route 53 (Dec 15; hosted zone created with it). Notion is limiting, so the
+queue moves into the business website. Decisions:
+- Public site = info + portfolio "storefront" for the business (no product sales).
+- Accounts are created by Samuel only (no public sign-up). Groups: **admins** (Samuel now, more later; MFA
+  required) and **uploaders** (people allowed to upload files on the site). A smaller set also gets a Bambuddy
+  personal code to send straight from their slicer (the VP).
+- Admin-only queue page: thumbnail, sender, file, model, filaments/colors, time, validation result; statuses
+  New -> Approved/Rejected -> Printing -> Done/Failed; buttons Approve, Reject, **Open in slicer** (option A:
+  short-lived S3 download link -> local opener `localhost:8765` -> slicer; Samuel still presses Print there.
+  The "never automate print start" rule stands).
+- Stack (option 1, chosen to learn + control): all AWS, defined in **CDK** (in this repo). Static site on
+  S3 + CloudFront (+ ACM cert, Route 53 records); **Cognito** user pool (admin-created users, groups);
+  **API Gateway (HTTP API) + Lambda** (Python, reuses `parse_3mf`) with a Cognito JWT authorizer;
+  **DynamoDB** jobs table. Web uploads = presigned S3 POST into `incoming/` (size + type limited), same
+  validator as VP sends. Expected cost ~$1-3/mo on top of EC2.
+- Not yet decided: front-end framework (proposed: Astro for the content pages + small interactive pieces
+  for admin/upload), CDK language (proposed: Python, matching the rest of the repo).
+
+Stages from here (replace the old 5-8):
+5. Website foundation: CDK stack for S3 + CloudFront + ACM cert + `samwichshop.com` / `www` records;
+   placeholder page live. `print.samwichshop.com` A record -> EIP 3.230.59.163 (for sender instructions)
+6. Sign-in: Cognito user pool, groups admins/uploaders, Samuel's admin account with MFA; `/admin` gated
+7. Admin queue: jobs API + queue page; Open in slicer (opener accepts a presigned URL, only from our bucket);
+   printer monitor (`printers.py`, home) reports Printing/Done/Failed to the API
+8. Web upload for uploaders (presigned POST -> `incoming/` -> validator)
+9. Go public with the VP (Samuel's yes required)
+   - [ ] 9.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
      code; senders get personal codes only), Bambuddy trash retention short, Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
      ~~answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"~~ (no: see stage 4 research)
-   - [ ] 5.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
-     hotspot, a second person's slicer sends a job that arrives as approved/rejected in Notion
-   - [ ] 5.3 Sender how-to (CA cert script, add-by-IP, personal code); revoke = disable that user
-6. Opener update: download job file from S3 on click
-7. Virtual H3C + A1 (each extra VP = another private IP + Elastic IP, ~$3.65/mo each, so ~$7.30/mo for both)
+   - [ ] 9.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
+     hotspot, a second person's slicer sends a job that shows up in the admin queue
+   - [ ] 9.3 Sender how-to on the website (CA cert script, add-by-IP, personal code); revoke = disable that user
+10. Virtual H3C + A1 (each extra VP = another private IP + Elastic IP, ~$3.65/mo each, so ~$7.30/mo for both)
    - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
      the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`, `zz Samwich A1`.
    - Printers (Dec 14): Telemachus = P1S, Mordecai = H3C, Remy = A1 -> three models, three VPs.
-8. Retire samdesk Bambuddy + watcher; update docs
+11. Portfolio/info content for the public site
+12. Retire samdesk Bambuddy + watcher + Notion Print Jobs (`notion.py`); update docs
 
 Related: `docs/INTAKE_SPEC.md` (customer intake design from the Bambuddy vs SimplyPrint
 chat; S3 incoming/approved/rejected + Lambda validator ideas for stage 4).
@@ -187,13 +215,14 @@ chat; S3 incoming/approved/rejected + Lambda validator ideas for stage 4).
 | Piece | Where | Why |
 |---|---|---|
 | Bambuddy virtual printer (intake, public) | EC2 | Always on; anyone with a code can send; isolated from the home network |
-| Processor (validate + Notion row) | Lambda (stage 4) | Replaces the samdesk watcher; no server to keep on |
-| Opener (`localhost:8765`) | Each PC Samuel slices on | Launches the local slicer; only needed while that PC is in use (stage 5: pulls from S3) |
+| Processor (validate + job item) | Lambda (stage 4) | Replaces the samdesk watcher; no server to keep on |
+| Website + admin queue + web upload | S3/CloudFront + Cognito + API Gateway/Lambda + DynamoDB | samwichshop.com; admin pages need sign-in |
+| Opener (`localhost:8765`) | Each PC Samuel slices on | Launches the local slicer from the queue's Open in slicer (presigned S3 link) |
 | Printer status monitor | Always-on home device | Needs the printers' LAN MQTT. Only piece that needs a home server (open: check whether Bambu cloud status could replace it) |
 | Claude Code Remote Control | samdesk for now | Convenience; moves to the home device if one is bought |
 
 Open: if Google Drive exports (`PrintBox` folder) stay as a second intake path, something must still watch Drive (keep the
-samdesk watcher, or rclone/Drive -> S3 on EC2). Decide before retiring samdesk (stage 8).
+samdesk watcher, or rclone/Drive -> S3 on EC2). Decide before retiring samdesk (stage 12).
 
 Not moving: printer status monitor (needs the home LAN) - stays at home until an
 always-on home device exists.
