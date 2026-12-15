@@ -147,6 +147,13 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      uploader username, created_at) -> then delete it from Bambuddy (decided Dec 15: delete; S3 keeps the copies). Put-only
      role means it can't check S3, so the Lambda must be idempotent (same key re-sent if a delete fails). Rejected:
      reading Bambuddy's DB/files directly (breaks on upgrades); the WebSocket (no file details, more moving parts).
+   - [x] 4.1 Dec 15 2026 (Samuel, console): bucket `samwich-printbox-jobs-084828595191` (us-east-1, general
+     purpose, ACLs disabled, Block all public access, versioning on, SSE-S3 + Bucket Key, tag
+     Project=samwich-printbox, no Object Lock). Inline policy `samwich-bambuddy-s3-put-incoming` on role
+     `samwich-bambuddy-ec2`: `s3:PutObject` on `.../incoming/*` only. Tested from the instance (one-off
+     `amazon/aws-cli` container, instance role): put incoming/ OK (SSE AES256 applied); put approved/, list,
+     get, delete all AccessDenied. Test file deleted with the samwich profile. TODO later: lifecycle rule to
+     expire noncurrent versions (~90 days).
    - Sub-steps (proposed): 4.1 S3 bucket + EC2 role put-only on `incoming/`; 4.2 Bambuddy API key (UI);
      4.3 bridge container + checkpoint (a send lands in S3 `incoming/`); 4.4 Lambda validator + Notion secret;
      4.5 end-to-end checkpoint (send -> Notion row approved/rejected)
