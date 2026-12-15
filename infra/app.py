@@ -7,6 +7,7 @@ Run from infra/ with the venv active:  cdk diff --profile samwich  /  cdk deploy
 """
 import aws_cdk as cdk
 
+from stacks.auth_stack import AuthStack
 from stacks.jobs_stack import JobsStack
 from stacks.site_stack import SiteStack
 
@@ -19,5 +20,7 @@ JobsStack(app, "SamwichJobs", env=ENV, termination_protection=True,
           description="PrintBox jobs: validator Lambda on S3 incoming/ + DynamoDB jobs table (CLOUD.md 4.4)")
 SiteStack(app, "SamwichSite", env=ENV, termination_protection=True,
           description="samwichshop.com: S3 + CloudFront + ACM cert + Route 53 records (CLOUD.md 5)")
+AuthStack(app, "SamwichAuth", env=ENV, termination_protection=True,
+          description="samwichshop.com sign-in: Cognito user pool, groups, managed login (CLOUD.md 6)")
 
 app.synth()
