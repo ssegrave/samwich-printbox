@@ -63,7 +63,13 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
      `aws-sam-cli-managed-default`; Lambdas HeyHeyAPI-* (3), Callback, TickTick-* (3), SendTickTickContact;
      schedule `TickTick-DailySend` (was still running daily), state machine `HeyHey-TickTick`; secret
      `TickTickToken` (7-day recovery window, gone Dec 22); TickTick IAM roles (5) + their 5 auto-created policies;
-     IAM user `heyhey-admin` (access key, group membership). Kept: `heyhey.me` domain, CDK bootstrap
+     IAM user `heyhey-admin` (access key, group membership). Round 2 (same day): DynamoDB `Contact`,
+     `HeyHeyContacts`, `HeyHeyUserData`, `Workouts`; REST API `HeyHeyAPI`; hey-hey/TickTick log groups; roles
+     HeyHeyLambda, Callback-role, HeyHeySecretManager + old tutorial roles (Chat-Lambda-Data, demo-lambda,
+     HelloWorld, StepFunctions-HelloWorld, EventBridge-Scheduler-LAMBDA, aws-elasticbeanstalk-service-role,
+     rds-monitoring-role, s3crr_role_for_s3-segrave-bucket-origin) + 8 orphaned policies. Remaining roles: CDK
+     bootstrap (5) + `samwich-bambuddy-ec2`. Still there: old tutorial log groups (Chat-*, HelloWorld, MyFirstSam,
+     demo-lambda; ~1.3 MB), IAM users `amplify-dev` (active key) + `samuel` (1.2b). Kept: `heyhey.me` domain, CDK bootstrap
      (`CDKToolkit` + `cdk-hnb659fds-assets-...` bucket, needed for later CDK stacks).
    - [x] 2.4 Dec 13 2026: Session Manager works from the console and the CLI
      (`aws ssm start-session --target i-07577598f5d257a36 --profile samwich`); SSM agent 3.3.4793.0 Online, no
