@@ -24,6 +24,40 @@ services:
       - VIRTUAL_PRINTER_PASV_ADDRESS=3.230.59.163
     restart: unless-stopped
     stop_grace_period: 30s
+
+  # Stage 4.3: hands VP uploads to S3 incoming/ and deletes them from Bambuddy (bridge/bridge.py).
+  # Host network: reaches Bambuddy on 127.0.0.1:8000 and the instance role via IMDSv2.
+  printbox-bridge:
+    build: ./bridge
+    image: printbox-bridge:local
+    container_name: printbox-bridge
+    network_mode: host
+    environment:
+      - S3_BUCKET=samwich-printbox-jobs-084828595191
+      - AWS_REGION=us-east-1
+      - VP_FOLDER_NAME=Virtual Printer
+      - POLL_SECONDS=30
+      - TZ=America/New_York
+    secrets:
+      - bambuddy_api_key
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    depends_on:
+      - bambuddy
+    restart: unless-stopped
+
+# Bambuddy API key `printbox-bridge` (Read status + Manage library). Never in git:
+# /opt/bambuddy/bambuddy_api_key on the instance, owner 10001, mode 400.
+secrets:
+  bambuddy_api_key:
+    file: ./bambuddy_api_key
+
 volumes:
   bambuddy_data:
   bambuddy_logs:

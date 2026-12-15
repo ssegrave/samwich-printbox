@@ -8,3 +8,4 @@ __pycache__/
 .venv/
 # runtime
 printbox.log
+cloud/bambuddy/bambuddy_api_key
