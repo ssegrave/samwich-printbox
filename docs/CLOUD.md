@@ -200,6 +200,18 @@ Stages from here (replace the old 5-8):
    TODO: remove the override after a week or two, reinstall, and check that `npm run dev` still works;
    also remove it before updating Astro if a new Astro needs a newer Vite). CDK stack for S3 + CloudFront + ACM cert + `samwichshop.com` / `www` records;
    placeholder page live. `print.samwichshop.com` A record -> EIP 3.230.59.163 (for sender instructions)
+   **DONE Dec 15 2026.** 5.1 Astro coming-soon page in the Deli counter look (design-system artifact
+   "The Samwich Shop": tokens in `site/src/layouts/BaseLayout.astro`, ink logo in `site/public/`) + 404 page.
+   5.2 stack **SamwichSite** (`infra/stacks/site_stack.py`, termination protection): ACM cert (apex + www,
+   DNS-validated, auto-renew), private S3 bucket `samwichsite-sitebucket397a1860-mjcq7nmc85ip` (RETAIN,
+   SSL-only, read only by CloudFront via OAC), CloudFront `d16pu7dcb0iirr.cloudfront.net` (PriceClass 100,
+   HTTP/2+3, TLS 1.2+, managed security headers, 403 -> /404.html), CloudFront Function `samwich-site-edge`
+   (www -> apex 301; folder URLs -> index.html), Route 53 A/AAAA apex + www (alias) and A `print` -> EIP,
+   BucketDeployment of `site/dist` with cache invalidation. Deploy took ~9 min.
+   5.3 checkpoint passed: https 200 with valid Amazon cert (SANs apex + www), www and http -> 301 to
+   https apex, unknown path -> 404 page, HSTS/nosniff/SAMEORIGIN headers, print.samwichshop.com ->
+   3.230.59.163.
+   **To update the site:** `cd site; npm run build`, then `cd ..\infra; cdk deploy SamwichSite --profile samwich`.
 6. Sign-in: Cognito user pool, groups admins/uploaders, Samuel's admin account with MFA; `/admin` gated
 7. Admin queue: jobs API + queue page; Open in slicer (opener accepts a presigned URL, only from our bucket);
    printer monitor (`printers.py`, home) reports Printing/Done/Failed to the API
