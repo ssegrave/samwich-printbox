@@ -68,8 +68,9 @@ Code + `--profile samwich`, or the console in Samuel's Chrome (Claude in Chrome)
      HeyHeyLambda, Callback-role, HeyHeySecretManager + old tutorial roles (Chat-Lambda-Data, demo-lambda,
      HelloWorld, StepFunctions-HelloWorld, EventBridge-Scheduler-LAMBDA, aws-elasticbeanstalk-service-role,
      rds-monitoring-role, s3crr_role_for_s3-segrave-bucket-origin) + 8 orphaned policies. Remaining roles: CDK
-     bootstrap (5) + `samwich-bambuddy-ec2`. Still there: old tutorial log groups (Chat-*, HelloWorld, MyFirstSam,
-     demo-lambda; ~1.3 MB), IAM users `amplify-dev` (active key) + `samuel` (1.2b). Kept: `heyhey.me` domain, CDK bootstrap
+     bootstrap (5) + `samwich-bambuddy-ec2`. Round 3: all remaining log groups (old tutorials) and IAM user
+     `amplify-dev` (access key + AdministratorAccess-Amplify). Remaining IAM users: `samuel` (1.2b) and `daniel`
+     (not reviewed yet). Kept: `heyhey.me` domain, CDK bootstrap
      (`CDKToolkit` + `cdk-hnb659fds-assets-...` bucket, needed for later CDK stacks).
    - [x] 2.4 Dec 13 2026: Session Manager works from the console and the CLI
      (`aws ssm start-session --target i-07577598f5d257a36 --profile samwich`); SSM agent 3.3.4793.0 Online, no
