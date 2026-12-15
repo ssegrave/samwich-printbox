@@ -154,11 +154,21 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      `amazon/aws-cli` container, instance role): put incoming/ OK (SSE AES256 applied); put approved/, list,
      get, delete all AccessDenied. Test file deleted with the samwich profile. TODO later: lifecycle rule to
      expire noncurrent versions (~90 days).
+   - [~] 4.2 Dec 15 2026: Bambuddy API key `printbox-bridge` (Read status + Manage library), stored on the
+     instance at `/opt/bambuddy/bambuddy_api_key` (owner 10001, mode 400; Samuel pasted it via SSM, never in git).
+   - [~] 4.3 Dec 15 2026: bridge container `printbox-bridge` (`cloud/bambuddy/bridge/`, built on the instance;
+     compose backup `docker-compose.yml.bak-20261215`). First run handed off the Cube test file:
+     `incoming/20261214214800-bb1-Cube02ProfileMini.gcode.3mf` (99550 bytes, metadata OK) and trashed it in
+     Bambuddy. **No sender recorded**: Samuel's Bambu Studio signed in with the VP card's own access code, which
+     is anonymous (only personal codes set the uploader). Still to do: re-add the printer with the personal code,
+     send again, check `uploaded-by` metadata.
+     Logs: `docker logs -f printbox-bridge` (via SSM shell).
    - Sub-steps (proposed): 4.1 S3 bucket + EC2 role put-only on `incoming/`; 4.2 Bambuddy API key (UI);
      4.3 bridge container + checkpoint (a send lands in S3 `incoming/`); 4.4 Lambda validator + Notion secret;
      4.5 end-to-end checkpoint (send -> Notion row approved/rejected)
 5. Go public (Samuel's yes required)
-   - [ ] 5.1 Hardening first: Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
+   - [ ] 5.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
+     code; senders get personal codes only), Bambuddy trash retention short, Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
      ~~answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"~~ (no: see stage 4 research)
    - [ ] 5.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
      hotspot, a second person's slicer sends a job that arrives as approved/rejected in Notion
