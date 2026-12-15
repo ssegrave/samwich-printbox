@@ -118,7 +118,9 @@ def process(bucket: str, key: str) -> dict:
     try:
         head = s3.head_object(Bucket=bucket, Key=key)
     except ClientError as e:
-        if e.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound"):
+        # Without s3:ListBucket (deliberately not granted), S3 reports a missing key as 403, not 404.
+        # The role can read every incoming/ key, so 403 here means the file is already gone.
+        if e.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound", "403", "AccessDenied"):
             log.info("already moved: %s", key)  # duplicate event after a finished run
             return {"jobId": jid, "result": "gone"}
         raise

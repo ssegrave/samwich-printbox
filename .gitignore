@@ -9,3 +9,6 @@ __pycache__/
 # runtime
 printbox.log
 cloud/bambuddy/bambuddy_api_key
+infra/.venv/
+infra/.build/
+infra/cdk.out/

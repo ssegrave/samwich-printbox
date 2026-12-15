@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""CDK app for samwichshop.com / PrintBox cloud (docs/CLOUD.md).
+
+Every stack is pinned to the samwich account + region (CLOUD.md guardrail), so a deploy with
+the wrong credentials fails instead of creating things in another account.
+Run from infra/ with the venv active:  cdk diff --profile samwich  /  cdk deploy --profile samwich
+"""
+import aws_cdk as cdk
+
+from stacks.jobs_stack import JobsStack
+
+ENV = cdk.Environment(account="084828595191", region="us-east-1")
+
+app = cdk.App()
+cdk.Tags.of(app).add("Project", "samwich-printbox")
+
+JobsStack(app, "SamwichJobs", env=ENV, termination_protection=True,
+          description="PrintBox jobs: validator Lambda on S3 incoming/ + DynamoDB jobs table (CLOUD.md 4.4)")
+
+app.synth()

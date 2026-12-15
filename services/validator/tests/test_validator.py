@@ -136,7 +136,7 @@ class FakeS3:
 
     def head_object(self, Bucket, Key):
         if Key not in self.objects:
-            raise FakeClientError("404")
+            raise FakeClientError("403")  # what real S3 returns without s3:ListBucket
         data, meta = self.objects[Key]
         return {"ContentLength": len(data), "Metadata": dict(meta)}
 
