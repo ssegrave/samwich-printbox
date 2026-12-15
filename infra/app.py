@@ -8,6 +8,7 @@ Run from infra/ with the venv active:  cdk diff --profile samwich  /  cdk deploy
 import aws_cdk as cdk
 
 from stacks.jobs_stack import JobsStack
+from stacks.site_stack import SiteStack
 
 ENV = cdk.Environment(account="084828595191", region="us-east-1")
 
@@ -16,5 +17,7 @@ cdk.Tags.of(app).add("Project", "samwich-printbox")
 
 JobsStack(app, "SamwichJobs", env=ENV, termination_protection=True,
           description="PrintBox jobs: validator Lambda on S3 incoming/ + DynamoDB jobs table (CLOUD.md 4.4)")
+SiteStack(app, "SamwichSite", env=ENV, termination_protection=True,
+          description="samwichshop.com: S3 + CloudFront + ACM cert + Route 53 records (CLOUD.md 5)")
 
 app.synth()

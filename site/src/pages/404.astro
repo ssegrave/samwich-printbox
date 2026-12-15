@@ -1,0 +1,31 @@
+---
+// Shown for any address that doesn't exist (CloudFront serves /404.html).
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Not found - The Samwich Shop">
+	<main>
+		<p class="label">Ticket not found</p>
+		<h1>We're out of that one.</h1>
+		<p>That page isn't on the menu. <a href="/">Back to the counter</a>.</p>
+	</main>
+</BaseLayout>
+
+<style>
+	main {
+		min-height: 100vh;
+		display: grid;
+		place-content: center;
+		text-align: center;
+		padding: var(--space-12) var(--space-6);
+	}
+	.label {
+		margin: 0;
+		color: var(--tomato-deep);
+	}
+	h1 {
+		margin: var(--space-2) 0 var(--space-4);
+		font-size: clamp(36px, 7vw, 56px);
+		line-height: 1.05;
+	}
+</style>
