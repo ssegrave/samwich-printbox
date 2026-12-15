@@ -191,11 +191,14 @@ queue moves into the business website. Decisions:
   **API Gateway (HTTP API) + Lambda** (Python, reuses `parse_3mf`) with a Cognito JWT authorizer;
   **DynamoDB** jobs table. Web uploads = presigned S3 POST into `incoming/` (size + type limited), same
   validator as VP sends. Expected cost ~$1-3/mo on top of EC2.
-- Not yet decided: front-end framework (proposed: Astro for the content pages + small interactive pieces
-  for admin/upload), CDK language (proposed: Python, matching the rest of the repo).
+- Decided: front end = **Astro** (in `site/`, same repo) for the content pages + small interactive pieces
+  for admin/upload; CDK language = **Python** (in `infra/`), matching the rest of the repo.
 
 Stages from here (replace the old 5-8):
-5. Website foundation: CDK stack for S3 + CloudFront + ACM cert + `samwichshop.com` / `www` records;
+5. Website foundation (site/ = Astro 7; NOTE: `site/package.json` pins Vite to 8.4.3 via `overrides`
+   because Windows Smart App Control blocked the brand-new rolldown 1.5.0 binary that Vite 8.4.4 pulls in.
+   TODO: remove the override after a week or two, reinstall, and check that `npm run dev` still works;
+   also remove it before updating Astro if a new Astro needs a newer Vite). CDK stack for S3 + CloudFront + ACM cert + `samwichshop.com` / `www` records;
    placeholder page live. `print.samwichshop.com` A record -> EIP 3.230.59.163 (for sender instructions)
 6. Sign-in: Cognito user pool, groups admins/uploaders, Samuel's admin account with MFA; `/admin` gated
 7. Admin queue: jobs API + queue page; Open in slicer (opener accepts a presigned URL, only from our bucket);

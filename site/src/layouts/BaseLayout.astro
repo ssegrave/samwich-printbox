@@ -1,0 +1,111 @@
+---
+// Shared page shell: every page wraps its content in <BaseLayout title="...">.
+// The part between the --- fences runs at build time (not in the browser).
+//
+// Look = "Deli counter" from The Samwich Shop design system (Claude artifact
+// "The Samwich Shop", Dec 2026): tomato, pickle and mustard on cream, ink text,
+// Lilita One (display) + DM Sans (text). Tokens below mirror its tokens.json.
+interface Props {
+	title?: string;
+	description?: string;
+}
+const {
+	title = 'The Samwich Shop',
+	description = 'The Samwich Shop - a maker shop for woodworking, 3D printing, metalworking and software.',
+} = Astro.props;
+---
+
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="description" content={description} />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Lilita+One&display=swap"
+		/>
+		<title>{title}</title>
+	</head>
+	<body>
+		<slot />
+	</body>
+</html>
+
+<style is:global>
+	:root {
+		/* Colour (Deli counter). Light only: a dark theme is still an open question. */
+		--tomato: #d2412b; /* big fields; cream text on it only at 24px+ */
+		--tomato-deep: #b03420; /* buttons, links, small red text */
+		--pickle: #4f7a35;
+		--mustard: #e8b630; /* ink text only on it */
+		--ink: #1c1c1c;
+		--cream: #fbf6ea;
+		--paper: #ffffff;
+		--ink-soft: #3d3d3d; /* body text */
+		--muted: #5c574e; /* captions */
+		--board-text: #d9d3c6;
+		--board-rule: #6b6558;
+
+		/* Type */
+		--font-display: 'Lilita One', system-ui, sans-serif;
+		--font-sans: 'DM Sans', system-ui, sans-serif;
+
+		/* Spacing and radius */
+		--space-2: 8px;
+		--space-4: 16px;
+		--space-6: 24px;
+		--space-12: 48px;
+		--radius-sm: 6px;
+		--radius-md: 14px;
+		--radius-lg: 40px;
+		--radius-pill: 999px;
+
+		color-scheme: light;
+	}
+	* {
+		box-sizing: border-box;
+	}
+	body {
+		margin: 0;
+		min-height: 100vh;
+		background: var(--cream);
+		color: var(--ink-soft);
+		font-family: var(--font-sans);
+		font-size: 16px;
+		line-height: 24px;
+	}
+	h1,
+	h2 {
+		font-family: var(--font-display);
+		font-weight: 400;
+		color: var(--ink);
+	}
+	a {
+		color: var(--tomato-deep);
+	}
+	/* Deli-ticket voice: NOW SERVING, TICKET 01 */
+	.label {
+		font-family: var(--font-sans);
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+	}
+	/* Red-and-cream tablecloth check: edges and strips only, never behind text */
+	.check-strip {
+		height: calc(var(--space-4) * 2);
+		background-color: var(--cream);
+		background-image: conic-gradient(
+			var(--tomato) 0 25%,
+			transparent 0 50%,
+			var(--tomato) 0 75%,
+			transparent 0
+		);
+		background-size: calc(var(--space-4) * 2) calc(var(--space-4) * 2);
+	}
+</style>

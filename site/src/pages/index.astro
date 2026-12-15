@@ -1,0 +1,79 @@
+---
+// The home page. Files in src/pages/ become URLs: index.astro -> "/".
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="The Samwich Shop - coming soon">
+	<div class="check-strip" aria-hidden="true"></div>
+	<main>
+		<section class="ticket">
+			<p class="label ticket-top">Now serving <span>Ticket 01</span></p>
+			<h1>
+				<img
+					class="logo"
+					src="/samwich-shop-logo-ink.svg"
+					alt="The Samwich Shop"
+					width="164"
+					height="158"
+				/>
+			</h1>
+			<p class="lead">
+				A maker shop for woodworking, 3D printing, metalworking and software.
+			</p>
+			<p class="soon label">Fresh off the bench soon</p>
+		</section>
+	</main>
+	<div class="check-strip" aria-hidden="true"></div>
+</BaseLayout>
+
+<style>
+	/* Styles in an .astro file only apply to this page (Astro scopes them). */
+	main {
+		min-height: calc(100vh - 64px);
+		display: grid;
+		place-items: center;
+		padding: var(--space-12) var(--space-6);
+	}
+	.ticket {
+		width: min(100%, 36rem);
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		padding: var(--space-6);
+		box-shadow: 0 1px 0 rgb(28 28 28 / 0.08);
+		outline: 2px dashed var(--board-text);
+		outline-offset: calc(var(--space-2) * -1);
+		text-align: center;
+	}
+	.ticket-top {
+		display: flex;
+		justify-content: space-between;
+		margin: 0 0 var(--space-4);
+		color: var(--muted);
+	}
+	h1 {
+		margin: 0;
+		line-height: 0;
+	}
+	/* Logo: one colour (ink on cream/paper), scaled proportionally, never stretched.
+	   Clear space >= space-6 around it at small sizes. */
+	.logo {
+		width: min(100%, 320px);
+		height: auto;
+		margin: var(--space-2) var(--space-6);
+	}
+	.lead {
+		margin: var(--space-4) auto 0;
+		max-width: 28rem;
+		font-size: 20px;
+		line-height: 30px;
+		color: var(--ink-soft);
+	}
+	.soon {
+		display: inline-block;
+		margin: var(--space-6) 0 0;
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-pill);
+		background: var(--mustard);
+		color: var(--ink);
+	}
+</style>
