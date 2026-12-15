@@ -163,7 +163,12 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      is anonymous (only personal codes set the uploader). Checkpoint passed 09:59: printer re-added with the
      personal code -> FTP "as user 1" -> `incoming/20261215145836-bb2-...` with `uploaded-by: admin`, trashed in Bambuddy within 30 s.
      Logs: `docker logs -f printbox-bridge` (via SSM shell).
-   - [ ] 4.4 (changed Dec 15, see "Plan change" below) CDK app + DynamoDB `jobs` table + validator Lambda on
+   - [x] 4.4 Dec 15 2026 (Samuel ran cdk diff/deploy; Node 26 + CDK CLI 2.1150, aws-cdk-lib 2.279, PowerShell
+     ExecutionPolicy CurrentUser=RemoteSigned for npm/cdk). Stack `SamwichJobs` (infra/, termination protection):
+     table `samwich-jobs` (on-demand, PITR, deletion protection, RETAIN, GSI `byStatus` status+createdAt), Lambda
+     `samwich-validator` (py3.13 arm64 1 GB 2 min, services/validator + watcher/parse3mf.py), 30-day logs, S3
+     notification incoming/ (via CDK BucketNotificationsHandler). Item status `new` (checks passed) or `invalid`.
+     Was: CDK app + DynamoDB `jobs` table + validator Lambda on
      `incoming/` (reuse `parse_3mf`; INTAKE_SPEC checks; plate thumbnail to `thumbnails/`; move to
      approved/rejected; write the job item; idempotent per source file). No Notion, no Secrets Manager.
    - [ ] 4.5 Checkpoint: a VP send becomes a job item (approved or rejected) with sender + thumbnail
