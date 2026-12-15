@@ -171,7 +171,9 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
      Was: CDK app + DynamoDB `jobs` table + validator Lambda on
      `incoming/` (reuse `parse_3mf`; INTAKE_SPEC checks; plate thumbnail to `thumbnails/`; move to
      approved/rejected; write the job item; idempotent per source file). No Notion, no Secrets Manager.
-   - [ ] 4.5 Checkpoint: a VP send becomes a job item (approved or rejected) with sender + thumbnail
+   - [x] 4.5 Dec 15 2026 checkpoint passed: Bambu Studio send 17:49:32Z -> bridge -> validator (0.3 s, 99 MB)
+     -> `approved/20261215174932-bb3-Cube02ProfileMini.gcode.3mf`, `thumbnails/ba34c5eab6abf087e506/plate1.png`,
+     job `ba34c5eab6abf087e506` status new, sender admin, P1S 21m 3.92 g. ~15 s from Send to job item.
 
 ## Plan change (Dec 15 2026): samwichshop.com replaces the Notion queue
 Samuel bought **samwichshop.com** in Route 53 (Dec 15; hosted zone created with it). Notion is limiting, so the
