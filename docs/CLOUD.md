@@ -129,7 +129,7 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
    - **Proposed design:** a small bridge on the EC2 instance (second container in the compose file, Python +
      boto3) polls `GET /library/files?folder_id=<VP folder>` on localhost every ~30 s with a Bambuddy API key ->
      for each file: download -> `s3:PutObject incoming/<bambuddy id>-<filename>` with metadata (original name,
-     uploader username, created_at) -> then delete it from Bambuddy (or move it to a "handed off" folder). Put-only
+     uploader username, created_at) -> then delete it from Bambuddy (decided Dec 15: delete; S3 keeps the copies). Put-only
      role means it can't check S3, so the Lambda must be idempotent (same key re-sent if a delete fails). Rejected:
      reading Bambuddy's DB/files directly (breaks on upgrades); the WebSocket (no file details, more moving parts).
    - Sub-steps (proposed): 4.1 S3 bucket + EC2 role put-only on `incoming/`; 4.2 Bambuddy API key (UI);
