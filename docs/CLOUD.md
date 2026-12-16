@@ -228,6 +228,17 @@ Stages from here (replace the old 5-8):
    (samwich-site), groups admins (0) / uploaders (10), https://auth.samwichshop.com resolves to Cognito's
    CloudFront and /oauth2/authorize redirects to /login. (Client id + pool id are public values: they go
    in the site's JS.)
+   **6.2 DONE Dec 16:** Samuel created his user in the console (invite email, email marked verified),
+   added to admins, set his password via managed login. **6.3 DONE:** `site/src/lib/auth.ts` (hand-written
+   code + PKCE flow, tokens in localStorage, refresh 7 days, sign-out revokes the refresh token + Cognito
+   /logout), pages `/auth/callback/`, `/admin/` (shows user/group, warns admins without MFA), `/account/`
+   (authenticator setup: AssociateSoftwareToken -> QR via `qrcode` 1.5.4 -> VerifySoftwareToken ->
+   SetUserMFAPreference). Sign-in pages are noindex. **6.4 checkpoint passed:** tested on localhost then
+   live; Samuel's account has SOFTWARE_TOKEN_MFA (preferred); sign-in asks for password + code.
+   To add someone later: console -> samwich-users -> Create user (email invite) -> add to `uploaders`
+   (or `admins`; admins should set up the authenticator at /account/ on first sign-in).
+   Note: `npm audit` reports moderate issues in Astro's build-time svgo (css-what); not shipped to the site,
+   fix needs a newer Astro - recheck when updating Astro.
 7. Admin queue: jobs API + queue page; Open in slicer (opener accepts a presigned URL, only from our bucket);
    printer monitor (`printers.py`, home) reports Printing/Done/Failed to the API
 8. Web upload for uploaders (presigned POST -> `incoming/` -> validator)
