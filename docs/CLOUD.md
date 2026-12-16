@@ -260,6 +260,18 @@ Stages from here (replace the old 5-8):
    **7.4 (later):** printer monitor -> API needs a machine identity without long-lived keys (decide).
    Until then use the Mark printing / Done / Failed buttons.
 8. Web upload for uploaders (presigned POST -> `incoming/` -> validator)
+   **DONE Dec 16 (checkpoint passed: Samuel uploaded a sliced P1S cube at /upload/; validator approved it,
+   job shows source `web`, sender = his email, and appears under "Your uploads").**
+   - 8.1 Jobs bucket CORS (set by Claude with the CLI; the bucket is hand-made, NOT in CDK, so this lives
+     only in S3): AllowedOrigins https://samwichshop.com + http://localhost:4321, methods POST, headers *,
+     max age 3000. Bucket stays private; uploads still need the API's signed form.
+   - 8.2 API `POST /uploads` (admins + uploaders; `.3mf`, 1 B-200 MB) returns a 15-min presigned POST for
+     `incoming/web/<time>-<random>-<name>` with signed metadata (source=web, uploaded-by, uploader-id,
+     original-filename) so senders can't fake them; `GET /uploads` lists the caller's own jobs via new GSI
+     **byUploader** (uploaderId + createdAt). Validator stores `uploaderId`. Lambda role: PutObject
+     `incoming/web/*` only, Query byStatus + byUploader. Site: `/upload/` page (drag and drop, progress,
+     "Your uploads" with status chips); Upload link on `/admin/`; non-admins are pointed to `/upload/`.
+   - Later: per-user upload limits if needed.
 9. Go public with the VP (Samuel's yes required)
    - [ ] 9.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
      code; senders get personal codes only), Bambuddy trash retention short, Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
