@@ -1,0 +1,236 @@
+"""samwich-api Lambda: the jobs API behind https://api.samwichshop.com (docs/CLOUD.md stage 7).
+
+API Gateway (HTTP API) has already checked the Cognito access token's signature, expiry and client
+before this runs. Here we add: caller must be in the `admins` group AND have an authenticator app
+(MFA) turned on (the pool's MFA is optional, so this is where it becomes required for admins).
+
+Routes (all JSON):
+  GET  /me                     who am I (works for any signed-in user; tells the page if MFA is on)
+  GET  /jobs?status=new        jobs with that status, newest first (+ first-plate thumbnail URL)
+  GET  /jobs/{id}              one job (+ all thumbnail URLs)
+  POST /jobs/{id}/status       {"status": "approved", "from": "new"} - one allowed step, see MOVES
+  POST /jobs/{id}/download     short-lived S3 link to the .gcode.3mf, for "Open in slicer"
+Never starts a print: printing stays a person pressing Print in the slicer.
+"""
+import json
+import logging
+import os
+import re
+import time
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
+
+log = logging.getLogger()
+log.setLevel(logging.INFO)
+
+TABLE = os.environ.get("JOBS_TABLE", "samwich-jobs")
+BUCKET = os.environ.get("JOBS_BUCKET", "samwich-printbox-jobs-084828595191")
+USER_POOL_ID = os.environ.get("USER_POOL_ID", "")
+ADMIN_GROUP = "admins"
+THUMB_SECONDS = 15 * 60
+DOWNLOAD_SECONDS = 5 * 60
+LIST_LIMIT = 100
+
+STATUSES = ("new", "approved", "printing", "done", "failed", "rejected", "invalid")
+# Allowed status changes. "invalid" (failed validation) is final.
+MOVES = {
+    "new": {"approved", "rejected"},
+    "approved": {"printing", "rejected", "new"},
+    "printing": {"done", "failed"},
+    "failed": {"approved", "rejected"},
+    "rejected": {"new"},
+    "done": set(),
+    "invalid": set(),
+}
+JOB_ID = re.compile(r"^[0-9a-f]{20}$")
+LIST_FIELDS = ("jobId", "status", "createdAt", "updatedAt", "name", "title", "originalFilename",
+               "sender", "source", "printerModel", "printerVariant", "slicer", "plateCount",
+               "printTime", "printTimeS", "weightG", "materials", "reasons", "thumbnails")
+
+dynamodb = boto3.resource("dynamodb")
+table = dynamodb.Table(TABLE)
+# Virtual-host style + SigV4 so links look like https://<bucket>.s3.us-east-1.amazonaws.com/...
+s3 = boto3.client("s3", region_name="us-east-1",
+                  config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
+cognito = boto3.client("cognito-idp")
+
+_mfa_cache: dict[str, tuple[float, bool]] = {}
+
+
+class HttpError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+# ---------- helpers ----------
+
+def _json_default(o):
+    if isinstance(o, Decimal):
+        return int(o) if o == o.to_integral_value() else float(o)
+    if isinstance(o, set):
+        return sorted(o)
+    raise TypeError(type(o).__name__)
+
+
+def respond(status: int, body) -> dict:
+    return {"statusCode": status, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
+            "body": json.dumps(body, default=_json_default)}
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def claims_of(event) -> dict:
+    return ((event.get("requestContext") or {}).get("authorizer") or {}).get("jwt", {}).get("claims") or {}
+
+
+def groups_of(claims: dict) -> list[str]:
+    """API Gateway passes list claims as a string like "[admins uploaders]"."""
+    raw = claims.get("cognito:groups") or ""
+    if isinstance(raw, list):
+        return raw
+    return [g for g in re.split(r"[\s,]+", raw.strip("[]")) if g]
+
+
+def has_mfa(username: str) -> bool:
+    cached = _mfa_cache.get(username)
+    if cached and time.time() - cached[0] < 300:
+        return cached[1]
+    user = cognito.admin_get_user(UserPoolId=USER_POOL_ID, Username=username)
+    on = "SOFTWARE_TOKEN_MFA" in (user.get("UserMFASettingList") or [])
+    _mfa_cache[username] = (time.time(), on)
+    return on
+
+
+def require_admin(claims: dict) -> str:
+    username = claims.get("username") or claims.get("sub") or ""
+    if ADMIN_GROUP not in groups_of(claims):
+        raise HttpError(403, "Admins only.")
+    if not has_mfa(username):
+        raise HttpError(403, "Turn on your authenticator app (Account & security) to use admin actions.")
+    return username
+
+
+def presign(key: str, seconds: int, filename: str | None = None) -> str:
+    params = {"Bucket": BUCKET, "Key": key}
+    if filename:
+        safe = re.sub(r'[^A-Za-z0-9._ -]', "_", filename)
+        params["ResponseContentDisposition"] = f'attachment; filename="{safe}"'
+    return s3.generate_presigned_url("get_object", Params=params, ExpiresIn=seconds)
+
+
+def get_job(job_id: str) -> dict:
+    if not JOB_ID.match(job_id or ""):
+        raise HttpError(404, "No such job.")
+    item = table.get_item(Key={"jobId": job_id}).get("Item")
+    if not item:
+        raise HttpError(404, "No such job.")
+    return item
+
+
+# ---------- routes ----------
+
+def route_me(claims: dict, _event) -> dict:
+    username = claims.get("username") or ""
+    groups = groups_of(claims)
+    return {"username": username, "groups": groups, "isAdmin": ADMIN_GROUP in groups,
+            "mfa": has_mfa(username) if username else False}
+
+
+def route_list(claims: dict, event) -> dict:
+    require_admin(claims)
+    status = ((event.get("queryStringParameters") or {}).get("status") or "new").lower()
+    if status not in STATUSES:
+        raise HttpError(400, f"status must be one of: {', '.join(STATUSES)}")
+    res = table.query(IndexName="byStatus", KeyConditionExpression="#s = :s",
+                      ExpressionAttributeNames={"#s": "status"}, ExpressionAttributeValues={":s": status},
+                      ScanIndexForward=False, Limit=LIST_LIMIT)
+    jobs = []
+    for item in res.get("Items", []):
+        job = {k: item[k] for k in LIST_FIELDS if k in item}
+        thumbs = item.get("thumbnails") or []
+        job["thumbnailUrl"] = presign(thumbs[0], THUMB_SECONDS) if thumbs else None
+        job.pop("thumbnails", None)
+        jobs.append(job)
+    return {"status": status, "jobs": jobs, "more": "LastEvaluatedKey" in res}
+
+
+def route_get(claims: dict, event) -> dict:
+    require_admin(claims)
+    item = get_job((event.get("pathParameters") or {}).get("id", ""))
+    item["thumbnailUrls"] = [presign(k, THUMB_SECONDS) for k in item.get("thumbnails") or []]
+    item["moves"] = sorted(MOVES.get(item.get("status"), set()))
+    return item
+
+
+def route_status(claims: dict, event) -> dict:
+    username = require_admin(claims)
+    job_id = (event.get("pathParameters") or {}).get("id", "")
+    try:
+        body = json.loads(event.get("body") or "{}")
+    except ValueError:
+        raise HttpError(400, "Body must be JSON.")
+    new, old = str(body.get("status", "")).lower(), str(body.get("from", "")).lower()
+    item = get_job(job_id)
+    current = item.get("status")
+    if old and old != current:
+        raise HttpError(409, f"This job is now '{current}' (someone changed it). Reload and try again.")
+    if new not in MOVES.get(current, set()):
+        raise HttpError(400, f"Can't move a '{current}' job to '{new}'.")
+    at = now_iso()
+    try:
+        res = table.update_item(
+            Key={"jobId": job_id},
+            UpdateExpression="SET #s = :new, updatedAt = :at, "
+                             "statusHistory = list_append(if_not_exists(statusHistory, :empty), :entry)",
+            ConditionExpression="#s = :old",  # nobody changed it since we looked
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":new": new, ":old": current, ":at": at, ":empty": [],
+                                       ":entry": [{"from": current, "to": new, "at": at, "by": username}]},
+            ReturnValues="ALL_NEW")
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise HttpError(409, "Someone changed this job at the same moment. Reload and try again.")
+        raise
+    log.info(json.dumps({"event": "status", "jobId": job_id, "from": current, "to": new, "by": username}))
+    attrs = res["Attributes"]
+    return {"jobId": job_id, "status": attrs["status"], "updatedAt": attrs["updatedAt"]}
+
+
+def route_download(claims: dict, event) -> dict:
+    username = require_admin(claims)
+    item = get_job((event.get("pathParameters") or {}).get("id", ""))
+    if item.get("status") == "invalid" or not str(item.get("s3Key", "")).startswith("approved/"):
+        raise HttpError(400, "This file didn't pass validation, so it can't be opened in a slicer.")
+    log.info(json.dumps({"event": "download", "jobId": item["jobId"], "by": username}))
+    return {"jobId": item["jobId"], "url": presign(item["s3Key"], DOWNLOAD_SECONDS, item.get("originalFilename")),
+            "expiresIn": DOWNLOAD_SECONDS, "filename": item.get("originalFilename"),
+            "printerModel": item.get("printerModel"), "slicer": item.get("slicer"), "name": item.get("name")}
+
+
+ROUTES = {
+    "GET /me": route_me,
+    "GET /jobs": route_list,
+    "GET /jobs/{id}": route_get,
+    "POST /jobs/{id}/status": route_status,
+    "POST /jobs/{id}/download": route_download,
+}
+
+
+def lambda_handler(event, context):
+    route = ROUTES.get(event.get("routeKey", ""))
+    if not route:
+        return respond(404, {"message": "Not found."})
+    try:
+        return respond(200, route(claims_of(event), event))
+    except HttpError as e:
+        return respond(e.status, {"message": str(e)})
+    except Exception:  # noqa: BLE001 - log it, don't leak details to the browser
+        log.exception("unhandled error on %s", event.get("routeKey"))
+        return respond(500, {"message": "Something went wrong on our side."})
