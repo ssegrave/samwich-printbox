@@ -241,6 +241,22 @@ Stages from here (replace the old 5-8):
    fix needs a newer Astro - recheck when updating Astro.
 7. Admin queue: jobs API + queue page; Open in slicer (opener accepts a presigned URL, only from our bucket);
    printer monitor (`printers.py`, home) reports Printing/Done/Failed to the API
+   **7.1 DONE Dec 16:** stack **SamwichApi** (`infra/stacks/api_stack.py`, code `services/api/app.py`, 15
+   tests): HTTP API at https://api.samwichshop.com (execute-api endpoint disabled, CORS samwichshop.com +
+   localhost:4321, throttle 20 rps / burst 40), Cognito JWT authorizer (pool + site client), Lambda
+   `samwich-api` (admins group + MFA via AdminGetUser, cached 5 min). Routes GET /me, GET /jobs?status=,
+   GET /jobs/{id}, POST /jobs/{id}/status (MOVES table, conditional update, statusHistory with who/when),
+   POST /jobs/{id}/download (5-min presigned GET, approved/ only). Role: Get/UpdateItem, Query byStatus,
+   GetObject approved/* + thumbnails/*, AdminGetUser. Checked: no/fake token 401; CORS only for our origins.
+   **7.2 DONE:** `/admin/` queue (`site/src/lib/api.ts`): tabs per status, job cards (thumbnail, printer,
+   time/weight, sender, filament swatches, invalid reasons), move buttons, Download. Tested live:
+   approve -> back to new -> approve recorded in statusHistory.
+   **7.3 (code written):** "Open in slicer" button -> API download link -> new tab
+   `http://localhost:8765/web-open?url=...` -> `watcher/opener.py` downloads (only https, jobs bucket,
+   `approved/`, <=200 MB) to `%LOCALAPPDATA%\PrintBox\web-jobs\` and launches the slicer (H3C -> Bambu Studio).
+   Needs the opener restarted on each PC (`git pull` + `windows\install.bat`).
+   **7.4 (later):** printer monitor -> API needs a machine identity without long-lived keys (decide).
+   Until then use the Mark printing / Done / Failed buttons.
 8. Web upload for uploaders (presigned POST -> `incoming/` -> validator)
 9. Go public with the VP (Samuel's yes required)
    - [ ] 9.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master

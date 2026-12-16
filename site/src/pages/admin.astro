@@ -156,14 +156,43 @@ const tabs = [
 			actions.append(b);
 		}
 		if (job.status !== 'invalid') {
+			const o = document.createElement('button');
+			o.type = 'button';
+			o.className = 'button small-btn open-btn';
+			o.textContent = 'Open in slicer';
+			o.addEventListener('click', () => openInSlicer(job));
 			const d = document.createElement('button');
 			d.type = 'button';
 			d.className = 'button ghost small-btn';
 			d.textContent = 'Download';
 			d.addEventListener('click', () => download(job));
-			actions.append(d);
+			actions.append(o, d);
 		}
 		return el;
+	}
+
+	// The opener runs on this PC (watcher/opener.py, port 8765): it downloads the file from the
+	// 5-minute link and starts Bambu Studio / OrcaSlicer. You still press Print in the slicer.
+	const OPENER = 'http://localhost:8765/web-open';
+
+	async function openInSlicer(job: Job) {
+		// Open the tab right away (inside the click) so pop-up blockers allow it; fill it in after.
+		const tab = window.open('about:blank', '_blank');
+		try {
+			const d = await api.download(job.jobId);
+			const q = new URLSearchParams({
+				url: d.url,
+				job: job.jobId,
+				printer: d.printerModel ?? '',
+				slicer: d.slicer ?? '',
+			});
+			const target = `${OPENER}?${q}`;
+			if (tab) tab.location.href = target;
+			else location.assign(target);
+		} catch (err) {
+			tab?.close();
+			notice((err as Error).message, true);
+		}
 	}
 
 	async function move(job: Job, to: Status, el: HTMLElement) {
@@ -380,6 +409,10 @@ const tabs = [
 	}
 	.reasons:empty {
 		display: none;
+	}
+	.open-btn {
+		background: var(--pickle);
+		border-color: var(--pickle);
 	}
 	.job-actions {
 		display: flex;
