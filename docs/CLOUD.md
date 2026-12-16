@@ -251,7 +251,9 @@ Stages from here (replace the old 5-8):
    **7.2 DONE:** `/admin/` queue (`site/src/lib/api.ts`): tabs per status, job cards (thumbnail, printer,
    time/weight, sender, filament swatches, invalid reasons), move buttons, Download. Tested live:
    approve -> back to new -> approve recorded in statusHistory.
-   **7.3 (code written):** "Open in slicer" button -> API download link -> new tab
+   **7.3 DONE Dec 16 (checkpoint passed: live queue -> Open in slicer -> Bambu Studio opened the cube on
+   samdesk after `windows\install.bat -Watcher`; laptop still needs `git pull` + `windows\install.bat`):**
+   "Open in slicer" button -> API download link -> new tab
    `http://localhost:8765/web-open?url=...` -> `watcher/opener.py` downloads (only https, jobs bucket,
    `approved/`, <=200 MB) to `%LOCALAPPDATA%\PrintBox\web-jobs\` and launches the slicer (H3C -> Bambu Studio).
    Needs the opener restarted on each PC (`git pull` + `windows\install.bat`).
