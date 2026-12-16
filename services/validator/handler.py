@@ -70,6 +70,7 @@ def build_item(jid, key, dest_key, head, info, checks, thumbs, digest, now):
         "checks": checks,
         "source": meta_value(meta, "source") or "unknown",
         "sender": meta_value(meta, "uploaded-by"),
+        "uploaderId": meta_value(meta, "uploader-id"),  # web uploads: Cognito user id (index byUploader)
         "originalFilename": meta_value(meta, "original-filename") or key[len(INCOMING):],
         "incomingKey": key,
         "s3Key": dest_key,

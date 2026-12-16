@@ -46,10 +46,11 @@ class FakeTable:
         item = self.items.get(Key["jobId"])
         return {"Item": dict(item)} if item else {}
 
-    def query(self, IndexName, KeyConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues,
-              ScanIndexForward, Limit):
-        status = ExpressionAttributeValues[":s"]
-        rows = sorted((i for i in self.items.values() if i["status"] == status),
+    def query(self, IndexName, KeyConditionExpression, ExpressionAttributeValues, ScanIndexForward, Limit,
+              ExpressionAttributeNames=None):
+        field, value = ("status", ExpressionAttributeValues[":s"]) if IndexName == "byStatus" \
+            else ("uploaderId", ExpressionAttributeValues[":u"])
+        rows = sorted((i for i in self.items.values() if i.get(field) == value),
                       key=lambda i: i["createdAt"], reverse=not ScanIndexForward)
         return {"Items": [dict(r) for r in rows[:Limit]]}
 
@@ -67,6 +68,13 @@ class FakeTable:
 
 
 class FakeS3:
+    def __init__(self):
+        self.posts = []
+
+    def generate_presigned_post(self, Bucket, Key, Fields, Conditions, ExpiresIn):
+        self.posts.append({"Key": Key, "Fields": Fields, "Conditions": Conditions, "ExpiresIn": ExpiresIn})
+        return {"url": f"https://{Bucket}.s3.amazonaws.com/", "fields": dict(Fields, key=Key, policy="p")}
+
     def generate_presigned_url(self, op, Params, ExpiresIn):
         return f"https://bucket.s3.us-east-1.amazonaws.com/{Params['Key']}?expires={ExpiresIn}"
 
@@ -76,13 +84,15 @@ class FakeCognito:
         self.mfa_users = set(mfa_users)
 
     def admin_get_user(self, UserPoolId, Username):
-        return {"UserMFASettingList": ["SOFTWARE_TOKEN_MFA"]} if Username in self.mfa_users else {}
+        attrs = {"UserAttributes": [{"Name": "email", "Value": f"{Username}@example.com"}]}
+        return dict(attrs, UserMFASettingList=["SOFTWARE_TOKEN_MFA"]) if Username in self.mfa_users else attrs
 
 
 JOB = {"jobId": "a" * 20, "status": "new", "createdAt": "2026-12-16T10:00:00+00:00", "name": "Cube",
        "s3Key": "approved/x-Cube.gcode.3mf", "originalFilename": "Cube.gcode.3mf",
        "thumbnails": ["thumbnails/aaaa/plate1.png"], "printerModel": "Bambu Lab P1S"}
 OLDER = dict(JOB, jobId="b" * 20, createdAt="2026-12-15T10:00:00+00:00", name="Older")
+WEB = dict(JOB, jobId="d" * 20, uploaderId="up", sender="up@example.com", name="Web upload")
 BAD = dict(JOB, jobId="c" * 20, status="invalid", s3Key="rejected/x-Bad.3mf", thumbnails=[])
 
 
@@ -95,11 +105,11 @@ def event(route, claims=None, path_id=None, query=None, body=None):
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.table = FakeTable([JOB, OLDER, BAD])
+        self.table = FakeTable([JOB, OLDER, BAD, WEB])
         app.table = self.table
         app.s3 = FakeS3()
         app.cognito = FakeCognito({"sam"})
-        app._mfa_cache.clear()
+        app._user_cache.clear()
 
     def call(self, *a, **k):
         res = app.lambda_handler(event(*a, **k), None)
@@ -127,7 +137,7 @@ class ApiTests(unittest.TestCase):
     def test_list_new_newest_first_with_thumbnail(self):
         code, body = self.call("GET /jobs", query={"status": "new"})
         self.assertEqual(code, 200)
-        self.assertEqual([j["name"] for j in body["jobs"]], ["Cube", "Older"])
+        self.assertEqual([j["name"] for j in body["jobs"]], ["Cube", "Web upload", "Older"][:3])
         self.assertIn("thumbnails/aaaa/plate1.png", body["jobs"][0]["thumbnailUrl"])
         self.assertNotIn("s3Key", body["jobs"][0])
 
@@ -171,6 +181,37 @@ class ApiTests(unittest.TestCase):
 
     def test_no_download_for_invalid(self):
         self.assertEqual(self.call("POST /jobs/{id}/download", path_id=BAD["jobId"])[0], 400)
+
+    # --- web uploads (stage 8) ---
+    UPLOADER = {"username": "up", "cognito:groups": "[uploaders]"}
+
+    def test_upload_form_for_uploader(self):
+        code, body = self.call("POST /uploads", claims=self.UPLOADER,
+                               body={"filename": "C:\\x\\My Part (v2).gcode.3mf", "size": 1234})
+        self.assertEqual(code, 200)
+        self.assertTrue(body["key"].startswith("incoming/web/"))
+        self.assertTrue(body["key"].endswith("-My Part _v2_.gcode.3mf"))
+        post = app.s3.posts[0]
+        self.assertEqual(post["Fields"]["x-amz-meta-uploaded-by"], "up%40example.com")
+        self.assertEqual(post["Fields"]["x-amz-meta-uploader-id"], "up")
+        self.assertIn(["content-length-range", 1, app.MAX_UPLOAD], post["Conditions"])
+        self.assertIn({"x-amz-meta-source": "web"}, post["Conditions"])
+
+    def test_upload_refused_without_group(self):
+        code, _ = self.call("POST /uploads", claims={"username": "x", "cognito:groups": ""},
+                            body={"filename": "a.gcode.3mf", "size": 10})
+        self.assertEqual(code, 403)
+
+    def test_upload_wrong_type_or_size(self):
+        self.assertEqual(self.call("POST /uploads", claims=self.UPLOADER,
+                                   body={"filename": "a.stl", "size": 10})[0], 400)
+        self.assertEqual(self.call("POST /uploads", claims=self.UPLOADER,
+                                   body={"filename": "a.gcode.3mf", "size": app.MAX_UPLOAD + 1})[0], 400)
+
+    def test_my_uploads_only_mine(self):
+        code, body = self.call("GET /uploads", claims=self.UPLOADER)
+        self.assertEqual(code, 200)
+        self.assertEqual([j["name"] for j in body["jobs"]], ["Web upload"])
 
     def test_unknown_route(self):
         self.assertEqual(self.call("DELETE /jobs/{id}", path_id=JOB["jobId"])[0], 404)

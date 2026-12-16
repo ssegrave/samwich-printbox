@@ -10,13 +10,17 @@ Routes (all JSON):
   GET  /jobs/{id}              one job (+ all thumbnail URLs)
   POST /jobs/{id}/status       {"status": "approved", "from": "new"} - one allowed step, see MOVES
   POST /jobs/{id}/download     short-lived S3 link to the .gcode.3mf, for "Open in slicer"
+  POST /uploads                {"filename", "size"} -> one-time S3 upload form (uploaders + admins)
+  GET  /uploads                the caller's own web uploads and their status
 Never starts a print: printing stays a person pressing Print in the slicer.
 """
 import json
 import logging
 import os
 import re
+import secrets
 import time
+import urllib.parse
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -31,6 +35,9 @@ TABLE = os.environ.get("JOBS_TABLE", "samwich-jobs")
 BUCKET = os.environ.get("JOBS_BUCKET", "samwich-printbox-jobs-084828595191")
 USER_POOL_ID = os.environ.get("USER_POOL_ID", "")
 ADMIN_GROUP = "admins"
+UPLOAD_GROUPS = {"admins", "uploaders"}
+MAX_UPLOAD = 200 * 1024 * 1024  # same limit as the validator (validate.MAX_FILE_MB)
+UPLOAD_SECONDS = 15 * 60
 THUMB_SECONDS = 15 * 60
 DOWNLOAD_SECONDS = 5 * 60
 LIST_LIMIT = 100
@@ -58,7 +65,7 @@ s3 = boto3.client("s3", region_name="us-east-1",
                   config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
 cognito = boto3.client("cognito-idp")
 
-_mfa_cache: dict[str, tuple[float, bool]] = {}
+_user_cache: dict[str, tuple[float, dict]] = {}
 
 
 class HttpError(Exception):
@@ -98,14 +105,21 @@ def groups_of(claims: dict) -> list[str]:
     return [g for g in re.split(r"[\s,]+", raw.strip("[]")) if g]
 
 
-def has_mfa(username: str) -> bool:
-    cached = _mfa_cache.get(username)
+def user_info(username: str) -> dict:
+    """MFA on? + email/name. The access token doesn't carry these, so ask Cognito (cached 5 min)."""
+    cached = _user_cache.get(username)
     if cached and time.time() - cached[0] < 300:
         return cached[1]
     user = cognito.admin_get_user(UserPoolId=USER_POOL_ID, Username=username)
-    on = "SOFTWARE_TOKEN_MFA" in (user.get("UserMFASettingList") or [])
-    _mfa_cache[username] = (time.time(), on)
-    return on
+    attrs = {a["Name"]: a["Value"] for a in user.get("UserAttributes") or []}
+    info = {"mfa": "SOFTWARE_TOKEN_MFA" in (user.get("UserMFASettingList") or []),
+            "email": attrs.get("email", ""), "name": attrs.get("given_name", "")}
+    _user_cache[username] = (time.time(), info)
+    return info
+
+
+def has_mfa(username: str) -> bool:
+    return user_info(username)["mfa"]
 
 
 def require_admin(claims: dict) -> str:
@@ -132,6 +146,11 @@ def get_job(job_id: str) -> dict:
     if not item:
         raise HttpError(404, "No such job.")
     return item
+
+
+def safe_filename(name: str) -> str:
+    base = re.sub(r"[^A-Za-z0-9._ -]", "_", name.replace("\\", "/").split("/")[-1]).strip(" .")
+    return base[-120:] or "upload.gcode.3mf"
 
 
 # ---------- routes ----------
@@ -214,12 +233,58 @@ def route_download(claims: dict, event) -> dict:
             "printerModel": item.get("printerModel"), "slicer": item.get("slicer"), "name": item.get("name")}
 
 
+def route_upload_create(claims: dict, event) -> dict:
+    if not UPLOAD_GROUPS & set(groups_of(claims)):
+        raise HttpError(403, "Your account can't upload files. Ask Samuel for upload access.")
+    username = claims.get("username") or ""
+    try:
+        body = json.loads(event.get("body") or "{}")
+    except ValueError:
+        raise HttpError(400, "Body must be JSON.")
+    filename = str(body.get("filename") or "")
+    size = body.get("size")
+    if not filename.lower().endswith(".3mf"):
+        raise HttpError(400, "Upload a sliced .gcode.3mf file (File > Export > Export plate sliced file).")
+    if not isinstance(size, int) or not 0 < size <= MAX_UPLOAD:
+        raise HttpError(400, f"Files can be up to {MAX_UPLOAD // (1024 * 1024)} MB.")
+    who = user_info(username)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    key = f"incoming/web/{stamp}-{secrets.token_hex(4)}-{safe_filename(filename)}"
+    # Metadata goes into the signed policy, so the browser can't change who/what it says.
+    meta = {"x-amz-meta-source": "web", "x-amz-meta-uploaded-by": urllib.parse.quote(who["email"] or username),
+            "x-amz-meta-uploader-id": username, "x-amz-meta-original-filename": urllib.parse.quote(filename[-200:])}
+    post = s3.generate_presigned_post(
+        Bucket=BUCKET, Key=key, Fields=meta,
+        Conditions=[{k: v} for k, v in meta.items()] + [["content-length-range", 1, MAX_UPLOAD]],
+        ExpiresIn=UPLOAD_SECONDS)
+    log.info(json.dumps({"event": "upload-form", "key": key, "by": username, "size": size}))
+    return {"url": post["url"], "fields": post["fields"], "key": key, "maxBytes": MAX_UPLOAD}
+
+
+def route_upload_list(claims: dict, _event) -> dict:
+    if not UPLOAD_GROUPS & set(groups_of(claims)):
+        raise HttpError(403, "Your account can't upload files.")
+    res = table.query(IndexName="byUploader", KeyConditionExpression="uploaderId = :u",
+                      ExpressionAttributeValues={":u": claims.get("username") or "-"},
+                      ScanIndexForward=False, Limit=50)
+    jobs = []
+    for item in res.get("Items", []):
+        job = {k: item[k] for k in LIST_FIELDS if k in item}
+        thumbs = item.get("thumbnails") or []
+        job["thumbnailUrl"] = presign(thumbs[0], THUMB_SECONDS) if thumbs else None
+        job.pop("thumbnails", None)
+        jobs.append(job)
+    return {"jobs": jobs}
+
+
 ROUTES = {
     "GET /me": route_me,
     "GET /jobs": route_list,
     "GET /jobs/{id}": route_get,
     "POST /jobs/{id}/status": route_status,
     "POST /jobs/{id}/download": route_download,
+    "POST /uploads": route_upload_create,
+    "GET /uploads": route_upload_list,
 }
 
 

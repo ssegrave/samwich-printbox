@@ -66,12 +66,16 @@ class ApiStack(Stack):
             log_group=log_group,
         )
 
-        # Least privilege: read/update jobs (no delete), read files for links (no write), look up MFA.
+        # Least privilege: read/update jobs (no delete), read files for links, look up MFA + email.
         table_arn = f"arn:aws:dynamodb:{region}:{account}:table/{JOBS_TABLE}"
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["dynamodb:GetItem", "dynamodb:UpdateItem"], resources=[table_arn]))
         fn.add_to_role_policy(iam.PolicyStatement(
-            actions=["dynamodb:Query"], resources=[f"{table_arn}/index/byStatus"]))
+            actions=["dynamodb:Query"],
+            resources=[f"{table_arn}/index/byStatus", f"{table_arn}/index/byUploader"]))
+        # Stage 8: sign one-time upload forms. Only into incoming/web/ (the validator takes it from there).
+        fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["s3:PutObject"], resources=[f"arn:aws:s3:::{JOBS_BUCKET}/incoming/web/*"]))
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["s3:GetObject"],
             resources=[f"arn:aws:s3:::{JOBS_BUCKET}/approved/*", f"arn:aws:s3:::{JOBS_BUCKET}/thumbnails/*"]))
@@ -112,7 +116,8 @@ class ApiStack(Stack):
 
         integration = integrations.HttpLambdaIntegration("ApiFnIntegration", fn)
         for method, path in (("GET", "/me"), ("GET", "/jobs"), ("GET", "/jobs/{id}"),
-                             ("POST", "/jobs/{id}/status"), ("POST", "/jobs/{id}/download")):
+                             ("POST", "/jobs/{id}/status"), ("POST", "/jobs/{id}/download"),
+                             ("POST", "/uploads"), ("GET", "/uploads")):
             api.add_routes(path=path, methods=[apigw.HttpMethod(method)], integration=integration)
 
         route53.ARecord(

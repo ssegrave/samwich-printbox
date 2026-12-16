@@ -93,7 +93,34 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 	return data as T;
 }
 
+export interface UploadForm {
+	url: string;
+	fields: Record<string, string>;
+	key: string;
+	maxBytes: number;
+}
+
+/** Send the file straight to S3 with the one-time form; onProgress gets 0..1. */
+export function sendToS3(form: UploadForm, file: File, onProgress: (p: number) => void): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const data = new FormData();
+		for (const [k, v] of Object.entries(form.fields)) data.append(k, v);
+		data.append('file', file); // must be last
+		const xhr = new XMLHttpRequest(); // (fetch can't report upload progress)
+		xhr.open('POST', form.url);
+		xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+		xhr.onload = () =>
+			xhr.status >= 200 && xhr.status < 300
+				? resolve()
+				: reject(new Error(`Upload failed (${xhr.status}). ${/<Message>(.*?)<\/Message>/.exec(xhr.responseText)?.[1] ?? ''}`));
+		xhr.onerror = () => reject(new Error('Upload failed: network error.'));
+		xhr.send(data);
+	});
+}
+
 export const api = {
+	uploadForm: (filename: string, size: number) => call<UploadForm>('POST', '/uploads', { filename, size }),
+	myUploads: () => call<{ jobs: Job[] }>('GET', '/uploads'),
 	me: () => call<Me>('GET', '/me'),
 	jobs: (status: Status) => call<{ jobs: Job[]; more: boolean }>('GET', `/jobs?status=${status}`),
 	setStatus: (id: string, to: Status, from: Status) =>

@@ -21,6 +21,7 @@ const tabs = [
 		<p class="label">Back of house</p>
 		<p class="who"><span id="who-email"></span></p>
 		<nav class="bar-actions">
+			<a class="button ghost small-btn" href="/upload/">Upload</a>
 			<a class="button ghost small-btn" href="/account/">Account</a>
 			<button class="button small-btn" id="signout" type="button">Sign out</button>
 		</nav>
@@ -31,7 +32,7 @@ const tabs = [
 
 		<section class="ticket gate" id="not-admin" hidden>
 			<h1>Not an admin</h1>
-			<p>This account isn't an admin. Ask Samuel if you need access.</p>
+			<p>This account isn't an admin. To send a print, use the <a href="/upload/">upload page</a>.</p>
 		</section>
 
 		<section class="ticket gate" id="need-mfa" hidden>

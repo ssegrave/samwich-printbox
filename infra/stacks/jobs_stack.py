@@ -51,6 +51,12 @@ class JobsStack(Stack):
             partition_key=dynamodb.Attribute(name="status", type=dynamodb.AttributeType.STRING),
             sort_key=dynamodb.Attribute(name="createdAt", type=dynamodb.AttributeType.STRING),
         )
+        # Stage 8: "Your uploads" on the website. Only web uploads have uploaderId, so only they are indexed.
+        table.add_global_secondary_index(
+            index_name="byUploader",
+            partition_key=dynamodb.Attribute(name="uploaderId", type=dynamodb.AttributeType.STRING),
+            sort_key=dynamodb.Attribute(name="createdAt", type=dynamodb.AttributeType.STRING),
+        )
 
         log_group = logs.LogGroup(
             self, "ValidatorLogs",

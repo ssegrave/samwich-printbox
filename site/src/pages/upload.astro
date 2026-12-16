@@ -1,0 +1,265 @@
+---
+// Upload a print file (docs/CLOUD.md stage 8). For accounts in `uploaders` or `admins`.
+// The file goes straight from the browser to S3 with a one-time form from the API, then through the
+// same validator as slicer sends, and into Samuel's queue.
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Upload a print - The Samwich Shop" noindex>
+	<main class="upload-page">
+		<p id="loading" class="muted center-text">Checking your sign-in...</p>
+
+		<section class="ticket" id="no-access" hidden>
+			<h1>No upload access</h1>
+			<p>Your account can't upload files yet. Ask Samuel if you need access.</p>
+			<p class="actions"><button class="button ghost signout" type="button">Sign out</button></p>
+		</section>
+
+		<section id="panel" hidden>
+			<div class="ticket">
+				<p class="label ticket-top">Order up <span id="who-email"></span></p>
+				<h1>Send a print</h1>
+				<p class="muted">
+					Slice it first, then in Bambu Studio or OrcaSlicer choose <strong>File &gt; Export &gt;
+					Export plate sliced file</strong>. Upload that <code>.gcode.3mf</code> (up to 200 MB).
+				</p>
+				<label class="drop" id="drop">
+					<input type="file" id="file" accept=".3mf" />
+					<span id="drop-text">Choose a file, or drop it here</span>
+				</label>
+				<progress id="progress" max="1" value="0" hidden></progress>
+				<p id="msg" role="status" hidden></p>
+				<p class="actions">
+					<a class="button ghost" href="/account/">Account</a>
+					<button class="button ghost signout" type="button">Sign out</button>
+				</p>
+			</div>
+
+			<h2 class="mine-title">Your uploads</h2>
+			<p id="mine-msg" class="muted center-text">Loading...</p>
+			<ul id="mine" class="mine"></ul>
+		</section>
+	</main>
+</BaseLayout>
+
+<script>
+	import { getUser, signIn, signOut } from '../lib/auth';
+	import { api, sendToS3, type Job } from '../lib/api';
+
+	const $ = (id: string) => document.getElementById(id)!;
+	const STATUS_TEXT: Record<string, string> = {
+		new: 'Waiting for review', approved: 'Approved', printing: 'Printing', done: 'Printed',
+		failed: 'Print failed', rejected: 'Not accepted', invalid: "Couldn't use this file",
+	};
+	let busy = false;
+
+	function say(text: string, kind: 'ok' | 'warn' | '' = '') {
+		const m = $('msg');
+		m.textContent = text;
+		m.className = kind;
+		m.hidden = false;
+	}
+
+	async function loadMine() {
+		try {
+			const { jobs } = await api.myUploads();
+			$('mine').replaceChildren(...jobs.map(row));
+			$('mine-msg').textContent = jobs.length ? '' : 'Nothing yet.';
+		} catch (err) {
+			$('mine-msg').textContent = (err as Error).message;
+		}
+	}
+
+	function row(job: Job): HTMLElement {
+		const li = document.createElement('li');
+		const img = document.createElement('img');
+		img.alt = '';
+		if (job.thumbnailUrl?.startsWith('https://')) img.src = job.thumbnailUrl;
+		const text = document.createElement('div');
+		const name = document.createElement('strong');
+		name.textContent = job.title || job.name || job.originalFilename || 'Upload';
+		const sub = document.createElement('span');
+		sub.className = 'muted small';
+		sub.textContent = [job.originalFilename, new Date(job.createdAt).toLocaleString()].filter(Boolean).join(' · ');
+		text.append(name, sub);
+		if (job.reasons?.length) {
+			const r = document.createElement('span');
+			r.className = 'warn small';
+			r.textContent = job.reasons.join('; ');
+			text.append(r);
+		}
+		const chip = document.createElement('span');
+		chip.className = `chip s-${job.status}`;
+		chip.textContent = STATUS_TEXT[job.status] ?? job.status;
+		li.append(img, text, chip);
+		return li;
+	}
+
+	async function upload(file: File) {
+		if (busy) return;
+		if (!file.name.toLowerCase().endsWith('.3mf')) {
+			return say('That isn\'t a .gcode.3mf file. Export the plate sliced file from your slicer.', 'warn');
+		}
+		busy = true;
+		const bar = $('progress') as HTMLProgressElement;
+		bar.value = 0;
+		bar.hidden = false;
+		say(`Uploading ${file.name}...`);
+		try {
+			const form = await api.uploadForm(file.name, file.size);
+			await sendToS3(form, file, (p) => (bar.value = p));
+			say(`Sent! ${file.name} is being checked and will show below in a few seconds.`, 'ok');
+			// The validator usually finishes within seconds; refresh the list a few times.
+			for (const ms of [3000, 8000, 20000]) setTimeout(loadMine, ms);
+		} catch (err) {
+			say((err as Error).message, 'warn');
+		} finally {
+			busy = false;
+			bar.hidden = true;
+			($('file') as HTMLInputElement).value = '';
+		}
+	}
+
+	async function main() {
+		const user = await getUser();
+		if (!user) return signIn('/upload/');
+		document.querySelectorAll('.signout').forEach((b) => b.addEventListener('click', () => signOut()));
+		$('loading').hidden = true;
+		if (!user.groups.some((g) => g === 'uploaders' || g === 'admins')) {
+			$('no-access').hidden = false;
+			return;
+		}
+		$('who-email').textContent = user.email;
+		$('panel').hidden = false;
+
+		const input = $('file') as HTMLInputElement;
+		input.addEventListener('change', () => input.files?.[0] && upload(input.files[0]));
+		const drop = $('drop');
+		drop.addEventListener('dragover', (e) => {
+			e.preventDefault();
+			drop.classList.add('over');
+		});
+		drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+		drop.addEventListener('drop', (e) => {
+			e.preventDefault();
+			drop.classList.remove('over');
+			const f = e.dataTransfer?.files?.[0];
+			if (f) upload(f);
+		});
+		loadMine();
+	}
+
+	main().catch((err: Error) => {
+		$('loading').hidden = false;
+		$('loading').textContent = `Something went wrong: ${err.message}`;
+	});
+</script>
+
+<style>
+	.upload-page {
+		max-width: 44rem;
+		margin: 0 auto;
+		padding: var(--space-12) var(--space-6);
+		display: grid;
+		gap: var(--space-6);
+	}
+	.upload-page .ticket {
+		width: 100%;
+	}
+	.center-text {
+		text-align: center;
+	}
+	.drop {
+		display: grid;
+		place-items: center;
+		min-height: 140px;
+		margin: var(--space-4) 0 var(--space-2);
+		border: 2px dashed var(--muted);
+		border-radius: var(--radius-md);
+		background: var(--cream);
+		cursor: pointer;
+		font-weight: 700;
+		color: var(--ink);
+		padding: var(--space-4);
+	}
+	.drop.over,
+	.drop:focus-within {
+		border-color: var(--tomato-deep);
+		outline: 3px solid var(--mustard);
+	}
+	.drop input {
+		position: absolute;
+		opacity: 0;
+		width: 1px;
+		height: 1px;
+	}
+	progress {
+		width: 100%;
+		height: 12px;
+		accent-color: var(--pickle);
+	}
+	#msg.ok {
+		color: var(--pickle);
+		font-weight: 700;
+	}
+	#msg.warn {
+		color: var(--tomato-deep);
+		font-weight: 500;
+	}
+	.mine-title {
+		margin: var(--space-6) 0 0;
+		font-size: 30px;
+	}
+	.mine {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: var(--space-2);
+	}
+	.mine li {
+		display: grid;
+		grid-template-columns: 56px 1fr auto;
+		gap: var(--space-4);
+		align-items: center;
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		padding: var(--space-2) var(--space-4);
+	}
+	.mine img {
+		width: 56px;
+		height: 56px;
+		object-fit: contain;
+		background: var(--cream);
+		border-radius: var(--radius-sm);
+	}
+	.mine div {
+		display: grid;
+		min-width: 0;
+		word-break: break-word;
+	}
+	.chip {
+		font: 700 12px/16px var(--font-sans);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		padding: 4px 10px;
+		border-radius: var(--radius-pill);
+		background: var(--cream);
+		color: var(--ink);
+		white-space: nowrap;
+	}
+	.chip.s-approved,
+	.chip.s-printing {
+		background: var(--mustard);
+	}
+	.chip.s-done {
+		background: var(--pickle);
+		color: var(--cream);
+	}
+	.chip.s-rejected,
+	.chip.s-invalid,
+	.chip.s-failed {
+		background: var(--tomato-deep);
+		color: var(--cream);
+	}
+</style>
