@@ -213,6 +213,19 @@ Stages from here (replace the old 5-8):
    3.230.59.163.
    **To update the site:** `cd site; npm run build`, then `cd ..\infra; cdk deploy SamwichSite --profile samwich`.
 6. Sign-in: Cognito user pool, groups admins/uploaders, Samuel's admin account with MFA; `/admin` gated
+   Decisions (Dec 15): mode "Samuel runs it, Claude writes code + guides"; managed login at
+   **auth.samwichshop.com**; MFA **optional** pool-wide (Cognito can't require it per group), authenticator
+   app only; Samuel turns it on for his admin account via a "Set up authenticator" page on the site (6.3,
+   uses the COGNITO_ADMIN scope); stage 7 API refuses admin actions from admins without MFA. Email-code MFA
+   later, once SES is set up for site emails (needs domain verification + sandbox exit).
+   Steps: 6.1 stack **SamwichAuth** (`infra/stacks/auth_stack.py`): pool `samwich-users` (Essentials, no
+   self sign-up, email sign-in, deletion protection, RETAIN), groups admins/uploaders, public client
+   `samwich-site` (code + PKCE, callbacks samwichshop.com + localhost:4321 `/auth/callback/`), ACM cert +
+   custom domain + A alias, default managed login branding. 6.2 Samuel creates his user in the console,
+   adds to admins. 6.3 site: sign in/out, `/auth/callback/`, `/admin`, MFA setup page. 6.4 checkpoint.
+   **PAUSED HERE (Dec 15):** 6.1 code written, synthesized (8 resources, no IAM) and pushed (4125e65), NOT
+   deployed. Next: `aws sts get-caller-identity --profile samwich`, `cdk diff SamwichAuth --profile samwich`,
+   then `cdk deploy SamwichAuth --profile samwich` (10-20 min); record outputs UserPoolId, SiteClientId.
 7. Admin queue: jobs API + queue page; Open in slicer (opener accepts a presigned URL, only from our bucket);
    printer monitor (`printers.py`, home) reports Printing/Done/Failed to the API
 8. Web upload for uploaders (presigned POST -> `incoming/` -> validator)
