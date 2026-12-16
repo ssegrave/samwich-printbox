@@ -223,9 +223,11 @@ Stages from here (replace the old 5-8):
    `samwich-site` (code + PKCE, callbacks samwichshop.com + localhost:4321 `/auth/callback/`), ACM cert +
    custom domain + A alias, default managed login branding. 6.2 Samuel creates his user in the console,
    adds to admins. 6.3 site: sign in/out, `/auth/callback/`, `/admin`, MFA setup page. 6.4 checkpoint.
-   **PAUSED HERE (Dec 15):** 6.1 code written, synthesized (8 resources, no IAM) and pushed (4125e65), NOT
-   deployed. Next: `aws sts get-caller-identity --profile samwich`, `cdk diff SamwichAuth --profile samwich`,
-   then `cdk deploy SamwichAuth --profile samwich` (10-20 min); record outputs UserPoolId, SiteClientId.
+   **6.1 DONE Dec 16** (deploy ~6 min): user pool **`us-east-1_DDFCXbIsA`** (samwich-users, ESSENTIALS,
+   MFA OPTIONAL, admin-create-only, deletion protection ACTIVE), app client **`5dua9cdgqdasgr7gdpkm65u1ae`**
+   (samwich-site), groups admins (0) / uploaders (10), https://auth.samwichshop.com resolves to Cognito's
+   CloudFront and /oauth2/authorize redirects to /login. (Client id + pool id are public values: they go
+   in the site's JS.)
 7. Admin queue: jobs API + queue page; Open in slicer (opener accepts a presigned URL, only from our bucket);
    printer monitor (`printers.py`, home) reports Printing/Done/Failed to the API
 8. Web upload for uploaders (presigned POST -> `incoming/` -> validator)
