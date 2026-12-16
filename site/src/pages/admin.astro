@@ -1,0 +1,62 @@
+---
+// Admin home. This page is a public file like every other: it only decides what to SHOW.
+// Real protection = the stage 7 API, which checks the signed token + admins group (+ MFA).
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Admin - The Samwich Shop" noindex>
+	<main class="center">
+		<section class="ticket" id="panel" hidden>
+			<p class="label ticket-top">Back of house <span id="who-group"></span></p>
+			<h1>Hi, <span id="who-name"></span></h1>
+			<p class="muted" id="who-email"></p>
+
+			<div id="not-admin" hidden>
+				<p>This account isn't an admin. Ask Samuel if you need access.</p>
+			</div>
+
+			<div id="admin" hidden>
+				<p id="mfa-warn" class="warn" hidden>
+					Your account has no authenticator app yet. <a href="/account/">Set it up now</a>:
+					admin actions will need it.
+				</p>
+				<p class="muted">The print queue arrives in stage 7.</p>
+			</div>
+
+			<p class="actions">
+				<a class="button ghost" href="/account/">Account &amp; security</a>
+				<button class="button" id="signout" type="button">Sign out</button>
+			</p>
+		</section>
+		<p id="loading" class="muted">Checking your sign-in...</p>
+	</main>
+</BaseLayout>
+
+<script>
+	import { cognitoCall, getAccessToken, getUser, signIn, signOut } from '../lib/auth';
+
+	const $ = (id: string) => document.getElementById(id)!;
+
+	async function main() {
+		const user = await getUser();
+		if (!user) return signIn('/admin/');
+
+		$('who-name').textContent = user.name;
+		$('who-email').textContent = user.email;
+		$('who-group').textContent = user.groups.join(', ') || 'no group';
+		$(user.isAdmin ? 'admin' : 'not-admin').hidden = false;
+		$('signout').addEventListener('click', () => signOut());
+		$('loading').hidden = true;
+		$('panel').hidden = false;
+
+		if (user.isAdmin) {
+			const token = await getAccessToken();
+			const me = await cognitoCall<{ UserMFASettingList?: string[] }>('GetUser', { AccessToken: token });
+			$('mfa-warn').hidden = (me.UserMFASettingList ?? []).includes('SOFTWARE_TOKEN_MFA');
+		}
+	}
+
+	main().catch((err: Error) => {
+		$('loading').textContent = `Something went wrong: ${err.message}`;
+	});
+</script>

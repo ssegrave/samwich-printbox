@@ -8,10 +8,12 @@
 interface Props {
 	title?: string;
 	description?: string;
+	noindex?: boolean; // sign-in / admin pages: keep them out of search engines
 }
 const {
 	title = 'The Samwich Shop',
 	description = 'The Samwich Shop - a maker shop for woodworking, 3D printing, metalworking and software.',
+	noindex = false,
 } = Astro.props;
 ---
 
@@ -20,6 +22,7 @@ const {
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="description" content={description} />
+		{noindex && <meta name="robots" content="noindex, nofollow" />}
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -95,6 +98,76 @@ const {
 		font-weight: 700;
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
+	}
+	/* Shared page pieces (admin / account / sign-in pages) */
+	.center {
+		min-height: 100vh;
+		display: grid;
+		place-items: center;
+		align-content: center;
+		padding: var(--space-12) var(--space-6);
+	}
+	.ticket {
+		width: min(100%, 36rem);
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		padding: var(--space-6);
+		outline: 2px dashed var(--board-text);
+		outline-offset: calc(var(--space-2) * -1);
+		text-align: center;
+	}
+	.ticket-top {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--space-4);
+		margin: 0 0 var(--space-4);
+		color: var(--muted);
+	}
+	.ticket h1 {
+		margin: 0 0 var(--space-2);
+		font-size: clamp(30px, 6vw, 44px);
+		line-height: 1.05;
+	}
+	.muted {
+		color: var(--muted);
+	}
+	.small {
+		font-size: 13px;
+		line-height: 18px;
+	}
+	.ok {
+		color: var(--pickle);
+		font-weight: 700;
+	}
+	.warn {
+		color: var(--tomato-deep);
+		font-weight: 500;
+	}
+	.actions {
+		display: flex;
+		gap: var(--space-2);
+		justify-content: center;
+		flex-wrap: wrap;
+		margin: var(--space-6) 0 0;
+	}
+	.button {
+		display: inline-block;
+		font: 700 15px/1 var(--font-sans);
+		padding: 12px var(--space-6);
+		border-radius: var(--radius-pill);
+		border: 2px solid var(--tomato-deep);
+		background: var(--tomato-deep);
+		color: var(--cream);
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.button.ghost {
+		background: transparent;
+		color: var(--tomato-deep);
+	}
+	.button:focus-visible {
+		outline: 3px solid var(--mustard);
+		outline-offset: 2px;
 	}
 	/* Red-and-cream tablecloth check: edges and strips only, never behind text */
 	.check-strip {

@@ -12,7 +12,8 @@
     "astro": "astro"
   },
   "dependencies": {
-    "astro": "^7.5.1"
+    "astro": "^7.5.1",
+    "qrcode": "1.5.4"
   },
   "overrides": {
     "vite": "8.4.3"

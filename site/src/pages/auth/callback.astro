@@ -1,0 +1,28 @@
+---
+// Cognito sends the browser here after sign-in (must match the app client's callback URL).
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Signing in - The Samwich Shop" noindex>
+	<main class="center">
+		<p class="label">One moment</p>
+		<h1 id="msg">Signing you in...</h1>
+		<p id="detail"></p>
+	</main>
+</BaseLayout>
+
+<script>
+	import { handleCallback } from '../../lib/auth';
+
+	handleCallback()
+		.then((next) => location.replace(next))
+		.catch((err: Error) => {
+			document.getElementById('msg')!.textContent = "Sign-in didn't finish.";
+			const d = document.getElementById('detail')!;
+			d.textContent = err.message + ' ';
+			const a = document.createElement('a');
+			a.href = '/admin/';
+			a.textContent = 'Try again';
+			d.append(a);
+		});
+</script>

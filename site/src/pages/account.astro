@@ -1,0 +1,165 @@
+---
+// Account & security for any signed-in user: set up an authenticator app (MFA).
+// Uses Cognito's own account functions with the user's access token (scope
+// aws.cognito.signin.user.admin); nothing here can touch anyone else's account.
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Account - The Samwich Shop" noindex>
+	<main class="center">
+		<section class="ticket" id="panel" hidden>
+			<p class="label ticket-top">Account &amp; security <span id="who-email"></span></p>
+			<h1>Authenticator app</h1>
+
+			<div id="mfa-on" hidden>
+				<p class="ok">On. Each sign-in asks for a 6-digit code from your app.</p>
+			</div>
+
+			<div id="mfa-off" hidden>
+				<p>
+					Add a second step to your sign-in: a 6-digit code from an app on your phone
+					(Google Authenticator, Microsoft Authenticator, 1Password, ...).
+				</p>
+				<p><button class="button" id="start" type="button">Set up authenticator app</button></p>
+			</div>
+
+			<div id="setup" hidden>
+				<p><strong>1.</strong> In your authenticator app, add an account and scan this code:</p>
+				<div id="qr" class="qr" aria-label="QR code for your authenticator app"></div>
+				<p class="muted small">
+					Can't scan? Choose "enter a setup key" and type:<br /><code id="secret"></code>
+				</p>
+				<form id="verify">
+					<label for="code"><strong>2.</strong> Enter the 6-digit code the app shows:</label>
+					<input
+						id="code"
+						name="code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						pattern="[0-9]{6}"
+						maxlength="6"
+						required
+					/>
+					<button class="button" type="submit">Turn on</button>
+				</form>
+			</div>
+
+			<p id="error" class="warn" hidden></p>
+			<p class="actions"><a class="button ghost" href="/admin/">Back</a></p>
+		</section>
+		<p id="loading" class="muted">Checking your sign-in...</p>
+	</main>
+</BaseLayout>
+
+<script>
+	import QRCode from 'qrcode';
+	import { cognitoCall, getAccessToken, getUser, signIn } from '../lib/auth';
+
+	const $ = (id: string) => document.getElementById(id)!;
+	const ISSUER = 'The Samwich Shop';
+
+	function showError(err: unknown) {
+		$('error').textContent = err instanceof Error ? err.message : String(err);
+		$('error').hidden = false;
+	}
+
+	async function token(): Promise<string> {
+		const t = await getAccessToken();
+		if (!t) {
+			await signIn('/account/');
+			throw new Error('Signing in again...');
+		}
+		return t;
+	}
+
+	async function refreshStatus() {
+		const me = await cognitoCall<{ UserMFASettingList?: string[] }>('GetUser', { AccessToken: await token() });
+		const on = (me.UserMFASettingList ?? []).includes('SOFTWARE_TOKEN_MFA');
+		$('mfa-on').hidden = !on;
+		$('mfa-off').hidden = on;
+		$('setup').hidden = true;
+	}
+
+	async function startSetup(email: string) {
+		$('error').hidden = true;
+		const { SecretCode } = await cognitoCall<{ SecretCode: string }>('AssociateSoftwareToken', {
+			AccessToken: await token(),
+		});
+		const label = encodeURIComponent(`${ISSUER}:${email}`);
+		const uri = `otpauth://totp/${label}?secret=${SecretCode}&issuer=${encodeURIComponent(ISSUER)}`;
+		$('qr').innerHTML = await QRCode.toString(uri, { type: 'svg', margin: 1, width: 200 });
+		$('secret').textContent = SecretCode.replace(/(.{4})/g, '$1 ').trim();
+		$('mfa-off').hidden = true;
+		$('setup').hidden = false;
+		($('code') as HTMLInputElement).focus();
+	}
+
+	async function finishSetup(code: string) {
+		$('error').hidden = true;
+		const AccessToken = await token();
+		const r = await cognitoCall<{ Status: string }>('VerifySoftwareToken', {
+			AccessToken,
+			UserCode: code,
+			FriendlyDeviceName: 'Authenticator app',
+		});
+		if (r.Status !== 'SUCCESS') throw new Error("That code didn't match. Wait for a new code and try again.");
+		await cognitoCall('SetUserMFAPreference', {
+			AccessToken,
+			SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true },
+		});
+		await refreshStatus();
+	}
+
+	async function main() {
+		const user = await getUser();
+		if (!user) return signIn('/account/');
+		$('who-email').textContent = user.email;
+		$('start').addEventListener('click', () => startSetup(user.email).catch(showError));
+		$('verify').addEventListener('submit', (e) => {
+			e.preventDefault();
+			finishSetup(($('code') as HTMLInputElement).value.trim()).catch(showError);
+		});
+		await refreshStatus();
+		$('loading').hidden = true;
+		$('panel').hidden = false;
+	}
+
+	main().catch((err) => {
+		$('loading').textContent = `Something went wrong: ${err instanceof Error ? err.message : err}`;
+	});
+</script>
+
+<style>
+	.qr {
+		width: 200px;
+		margin: var(--space-2) auto var(--space-4);
+		background: var(--paper);
+	}
+	code {
+		font-size: 15px;
+		letter-spacing: 0.05em;
+		color: var(--ink);
+		word-break: break-all;
+	}
+	form {
+		display: grid;
+		gap: var(--space-2);
+		justify-items: center;
+	}
+	input {
+		font: inherit;
+		font-size: 24px;
+		letter-spacing: 0.3em;
+		text-align: center;
+		width: 9ch;
+		padding: var(--space-2);
+		border: 2px solid var(--muted);
+		border-radius: var(--radius-sm);
+		color: var(--ink);
+		background: var(--paper);
+	}
+	input:focus-visible {
+		outline: 3px solid var(--mustard);
+		outline-offset: 2px;
+	}
+</style>
