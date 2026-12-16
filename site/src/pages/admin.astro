@@ -1,62 +1,390 @@
 ---
-// Admin home. This page is a public file like every other: it only decides what to SHOW.
-// Real protection = the stage 7 API, which checks the signed token + admins group (+ MFA).
+// Admin print queue. This page is a public file like every other: it only decides what to SHOW.
+// Real protection = the jobs API (api.samwichshop.com), which checks the signed token, the
+// admins group and MFA on every request.
 import BaseLayout from '../layouts/BaseLayout.astro';
+
+const tabs = [
+	['new', 'New'],
+	['approved', 'Approved'],
+	['printing', 'Printing'],
+	['done', 'Done'],
+	['failed', 'Failed'],
+	['rejected', 'Rejected'],
+	['invalid', 'Invalid'],
+];
 ---
 
-<BaseLayout title="Admin - The Samwich Shop" noindex>
-	<main class="center">
-		<section class="ticket" id="panel" hidden>
-			<p class="label ticket-top">Back of house <span id="who-group"></span></p>
-			<h1>Hi, <span id="who-name"></span></h1>
-			<p class="muted" id="who-email"></p>
+<BaseLayout title="Print queue - The Samwich Shop" noindex>
+	<header class="bar" id="bar" hidden>
+		<a href="/" class="brand"><img src="/samwich-shop-logo-ink.svg" alt="The Samwich Shop" width="44" height="42" /></a>
+		<p class="label">Back of house</p>
+		<p class="who"><span id="who-email"></span></p>
+		<nav class="bar-actions">
+			<a class="button ghost small-btn" href="/account/">Account</a>
+			<button class="button small-btn" id="signout" type="button">Sign out</button>
+		</nav>
+	</header>
 
-			<div id="not-admin" hidden>
-				<p>This account isn't an admin. Ask Samuel if you need access.</p>
-			</div>
+	<main class="queue-page">
+		<p id="loading" class="muted center-text">Checking your sign-in...</p>
 
-			<div id="admin" hidden>
-				<p id="mfa-warn" class="warn" hidden>
-					Your account has no authenticator app yet. <a href="/account/">Set it up now</a>:
-					admin actions will need it.
-				</p>
-				<p class="muted">The print queue arrives in stage 7.</p>
-			</div>
-
-			<p class="actions">
-				<a class="button ghost" href="/account/">Account &amp; security</a>
-				<button class="button" id="signout" type="button">Sign out</button>
-			</p>
+		<section class="ticket gate" id="not-admin" hidden>
+			<h1>Not an admin</h1>
+			<p>This account isn't an admin. Ask Samuel if you need access.</p>
 		</section>
-		<p id="loading" class="muted">Checking your sign-in...</p>
+
+		<section class="ticket gate" id="need-mfa" hidden>
+			<p class="label ticket-top">One more step</p>
+			<h1>Turn on your authenticator app</h1>
+			<p>The print queue needs a second sign-in step for admins.</p>
+			<p class="actions"><a class="button" href="/account/">Set it up</a></p>
+		</section>
+
+		<section id="queue" hidden>
+			<div class="tabs" role="tablist">
+				{
+					tabs.map(([key, label]) => (
+						<button type="button" role="tab" class="tab" data-status={key}>
+							{label}
+						</button>
+					))
+				}
+			</div>
+			<p id="notice" class="notice" role="status" hidden></p>
+			<p id="list-msg" class="muted center-text"></p>
+			<div id="jobs" class="jobs"></div>
+		</section>
 	</main>
+
+	<template id="job-card">
+		<article class="job">
+			<div class="thumb"><img alt="" loading="lazy" /></div>
+			<div class="job-body">
+				<h2 class="job-title"></h2>
+				<p class="job-file muted small"></p>
+				<ul class="facts"></ul>
+				<p class="swatches"></p>
+				<ul class="reasons"></ul>
+				<p class="job-actions"></p>
+			</div>
+		</article>
+	</template>
 </BaseLayout>
 
 <script>
-	import { cognitoCall, getAccessToken, getUser, signIn, signOut } from '../lib/auth';
+	import { getUser, signIn, signOut } from '../lib/auth';
+	import { api, ApiError, MOVES, type Job, type Status } from '../lib/api';
 
 	const $ = (id: string) => document.getElementById(id)!;
+
+	const LABELS: Record<Status, Record<string, string>> = {
+		new: { approved: 'Approve', rejected: 'Reject' },
+		approved: { printing: 'Mark printing', rejected: 'Reject', new: 'Back to New' },
+		printing: { done: 'Done', failed: 'Failed' },
+		failed: { approved: 'Retry', rejected: 'Reject' },
+		rejected: { new: 'Restore' },
+		done: {},
+		invalid: {},
+	};
+	const TAB_NAMES: Record<string, string> = {
+		new: 'New', approved: 'Approved', printing: 'Printing', done: 'Done',
+		failed: 'Failed', rejected: 'Rejected', invalid: 'Invalid',
+	};
+
+	let current: Status = 'new';
+
+	function notice(text: string, isError = false) {
+		const n = $('notice');
+		n.textContent = text;
+		n.classList.toggle('error', isError);
+		n.hidden = false;
+	}
+
+	function when(iso?: string) {
+		if (!iso) return '';
+		const d = new Date(iso);
+		return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+	}
+
+	function li(list: HTMLElement, text: string) {
+		const el = document.createElement('li');
+		el.textContent = text;
+		list.append(el);
+	}
+
+	function card(job: Job): HTMLElement {
+		const tpl = $('job-card') as HTMLTemplateElement;
+		const el = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+		const img = el.querySelector('img')!;
+		if (job.thumbnailUrl?.startsWith('https://')) img.src = job.thumbnailUrl;
+		else el.querySelector('.thumb')!.classList.add('empty');
+
+		el.querySelector('.job-title')!.textContent = job.title || job.name || job.originalFilename || job.jobId;
+		el.querySelector('.job-file')!.textContent = job.originalFilename ?? '';
+
+		const facts = el.querySelector('.facts') as HTMLElement;
+		const printer = [job.printerModel?.replace('Bambu Lab ', ''), job.printerVariant && `${job.printerVariant} mm`]
+			.filter(Boolean).join(' · ');
+		if (printer) li(facts, printer);
+		const amount = [job.printTime, job.weightG != null && `${job.weightG} g`, job.plateCount && job.plateCount > 1 && `${job.plateCount} plates`]
+			.filter(Boolean).join(' · ');
+		if (amount) li(facts, amount);
+		li(facts, `From ${job.sender || 'unknown'} · ${when(job.createdAt)}`);
+		if (job.slicer) li(facts, job.slicer.replace(/-/, ' '));
+
+		const sw = el.querySelector('.swatches') as HTMLElement;
+		for (const f of (job.plates ?? []).flatMap((p) => p.filaments ?? [])) {
+			const s = document.createElement('span');
+			s.className = 'swatch';
+			const dot = document.createElement('i');
+			if (f.color && /^#[0-9a-f]{6,8}$/i.test(f.color)) dot.style.background = f.color.slice(0, 7);
+			s.append(dot, `${f.type ?? ''}${f.used_g != null ? ` ${f.used_g} g` : ''}`);
+			sw.append(s);
+		}
+
+		const reasons = el.querySelector('.reasons') as HTMLElement;
+		for (const r of job.reasons ?? []) li(reasons, r);
+
+		const actions = el.querySelector('.job-actions') as HTMLElement;
+		for (const to of MOVES[job.status]) {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = to === 'rejected' || to === 'failed' ? 'button ghost small-btn' : 'button small-btn';
+			b.textContent = LABELS[job.status][to] ?? to;
+			b.addEventListener("click", () => move(job, to, el));
+			actions.append(b);
+		}
+		if (job.status !== 'invalid') {
+			const d = document.createElement('button');
+			d.type = 'button';
+			d.className = 'button ghost small-btn';
+			d.textContent = 'Download';
+			d.addEventListener('click', () => download(job));
+			actions.append(d);
+		}
+		return el;
+	}
+
+	async function move(job: Job, to: Status, el: HTMLElement) {
+		const name = job.title || job.name || 'this job';
+		if (to === 'rejected' && !confirm(`Reject "${name}"?`)) return;
+		el.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true));
+		try {
+			await api.setStatus(job.jobId, to, job.status);
+			el.remove();
+			notice(`"${name}" moved to ${TAB_NAMES[to]}.`);
+			if (!$('jobs').children.length) $('list-msg').textContent = 'Nothing here right now.';
+		} catch (err) {
+			el.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = false));
+			notice((err as Error).message, true);
+			if (err instanceof ApiError && err.status === 409) load(current);
+		}
+	}
+
+	async function download(job: Job) {
+		try {
+			const d = await api.download(job.jobId);
+			location.assign(d.url); // S3 sends it as a file download
+		} catch (err) {
+			notice((err as Error).message, true);
+		}
+	}
+
+	async function load(status: Status) {
+		current = status;
+		document.querySelectorAll<HTMLButtonElement>('.tab').forEach((t) =>
+			t.setAttribute('aria-selected', String(t.dataset.status === status)));
+		$('jobs').replaceChildren();
+		$('list-msg').textContent = 'Loading...';
+		try {
+			const { jobs, more } = await api.jobs(status);
+			if (current !== status) return; // another tab was clicked meanwhile
+			$('jobs').replaceChildren(...jobs.map(card));
+			$('list-msg').textContent = jobs.length ? (more ? 'Showing the newest 100.' : '') : 'Nothing here right now.';
+		} catch (err) {
+			$('list-msg').textContent = (err as Error).message;
+		}
+	}
 
 	async function main() {
 		const user = await getUser();
 		if (!user) return signIn('/admin/');
-
-		$('who-name').textContent = user.name;
 		$('who-email').textContent = user.email;
-		$('who-group').textContent = user.groups.join(', ') || 'no group';
-		$(user.isAdmin ? 'admin' : 'not-admin').hidden = false;
 		$('signout').addEventListener('click', () => signOut());
-		$('loading').hidden = true;
-		$('panel').hidden = false;
+		$('bar').hidden = false;
 
-		if (user.isAdmin) {
-			const token = await getAccessToken();
-			const me = await cognitoCall<{ UserMFASettingList?: string[] }>('GetUser', { AccessToken: token });
-			$('mfa-warn').hidden = (me.UserMFASettingList ?? []).includes('SOFTWARE_TOKEN_MFA');
-		}
+		const me = await api.me();
+		$('loading').hidden = true;
+		if (!me.isAdmin) return void ($('not-admin').hidden = false);
+		if (!me.mfa) return void ($('need-mfa').hidden = false);
+
+		$('queue').hidden = false;
+		document.querySelectorAll<HTMLButtonElement>('.tab').forEach((t) =>
+			t.addEventListener('click', () => {
+				$('notice').hidden = true;
+				load(t.dataset.status as Status);
+			}));
+		load('new');
 	}
 
 	main().catch((err: Error) => {
+		$('loading').hidden = false;
 		$('loading').textContent = `Something went wrong: ${err.message}`;
 	});
 </script>
+
+<style>
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+		padding: var(--space-2) var(--space-6);
+		background: var(--paper);
+		border-bottom: 2px dashed var(--board-text);
+	}
+	.bar .label {
+		margin: 0;
+		color: var(--tomato-deep);
+	}
+	.brand img {
+		display: block;
+	}
+	.who {
+		margin: 0 0 0 auto;
+		color: var(--muted);
+		font-size: 14px;
+	}
+	.bar-actions {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.small-btn {
+		padding: 8px var(--space-4);
+		font-size: 14px;
+	}
+	.queue-page {
+		max-width: 1100px;
+		margin: 0 auto;
+		padding: var(--space-6);
+	}
+	.center-text {
+		text-align: center;
+	}
+	.gate {
+		margin: var(--space-12) auto;
+	}
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin-bottom: var(--space-6);
+	}
+	.tab {
+		font: 700 14px/1 var(--font-sans);
+		padding: 10px var(--space-4);
+		border-radius: var(--radius-pill);
+		border: 2px solid var(--ink);
+		background: transparent;
+		color: var(--ink);
+		cursor: pointer;
+	}
+	.tab[aria-selected='true'] {
+		background: var(--mustard);
+		border-color: var(--mustard);
+	}
+	.tab:focus-visible {
+		outline: 3px solid var(--tomato-deep);
+		outline-offset: 2px;
+	}
+	.notice {
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+		background: var(--paper);
+		color: var(--pickle);
+		font-weight: 700;
+	}
+	.notice.error {
+		color: var(--tomato-deep);
+	}
+	.jobs {
+		display: grid;
+		gap: var(--space-4);
+	}
+	.job {
+		display: grid;
+		grid-template-columns: 160px 1fr;
+		gap: var(--space-4);
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		padding: var(--space-4);
+	}
+	@media (max-width: 560px) {
+		.job {
+			grid-template-columns: 1fr;
+		}
+	}
+	.thumb {
+		aspect-ratio: 1;
+		border-radius: var(--radius-sm);
+		background: var(--cream);
+		overflow: hidden;
+	}
+	.thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	.thumb.empty img {
+		display: none;
+	}
+	.job-title {
+		margin: 0;
+		font-size: 26px;
+		line-height: 30px;
+	}
+	.job-file {
+		margin: 2px 0 var(--space-2);
+		word-break: break-all;
+	}
+	.facts {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		color: var(--ink-soft);
+	}
+	.swatches {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: var(--space-2) 0 0;
+	}
+	.swatch {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 13px;
+		color: var(--muted);
+	}
+	.swatch i {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: var(--board-text);
+		outline: 1px solid rgb(28 28 28 / 0.25);
+	}
+	.reasons {
+		margin: var(--space-2) 0 0;
+		padding-left: 1.2em;
+		color: var(--tomato-deep);
+	}
+	.reasons:empty {
+		display: none;
+	}
+	.job-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: var(--space-4) 0 0;
+	}
+</style>

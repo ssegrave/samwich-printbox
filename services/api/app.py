@@ -49,7 +49,7 @@ MOVES = {
 JOB_ID = re.compile(r"^[0-9a-f]{20}$")
 LIST_FIELDS = ("jobId", "status", "createdAt", "updatedAt", "name", "title", "originalFilename",
                "sender", "source", "printerModel", "printerVariant", "slicer", "plateCount",
-               "printTime", "printTimeS", "weightG", "materials", "reasons", "thumbnails")
+               "printTime", "printTimeS", "weightG", "materials", "plates", "reasons", "thumbnails")
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(TABLE)
