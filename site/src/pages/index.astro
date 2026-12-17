@@ -20,7 +20,20 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 			<a href="#order">Order up</a>
 			<a href="#about">About</a>
 			<a href="#contact">Contact</a>
-			<a class="button ghost small-button" href="/upload/">Sign in</a>
+			<!-- Signed out (default, also with JavaScript off) vs signed in: the script below swaps them. -->
+			<a class="button ghost small-button" href="/upload/" data-signed-out>Sign in</a>
+			<details class="account" data-signed-in hidden>
+				<summary class="button small-button">
+					<span class="avatar" aria-hidden="true"></span>
+					<span class="who"></span>
+				</summary>
+				<ul class="account-menu" role="list">
+					<li data-uploader hidden><a href="/upload/">My orders</a></li>
+					<li data-admin hidden><a href="/admin/">Admin queue</a></li>
+					<li><a href="/account/">Account &amp; security</a></li>
+					<li><button type="button" class="signout">Sign out</button></li>
+				</ul>
+			</details>
 		</nav>
 	</header>
 
@@ -82,7 +95,9 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 				</ol>
 				<div class="board-actions">
 					<a class="button order-button" href="/upload/">Send a print job</a>
-					<p class="small invite">Invite only for now. Need access? <a href="#contact">Ask Samuel</a>.</p>
+					<p class="small invite" data-signed-out>Invite only for now. Need access? <a href="#contact">Ask Samuel</a>.</p>
+					<p class="small invite" data-uploader hidden>You're signed in. Your orders and their status are on <a href="/upload/">My orders</a>.</p>
+					<p class="small invite" data-no-upload hidden>Your account can't send prints yet. <a href="#contact">Ask Samuel</a> for access.</p>
 				</div>
 			</div>
 		</section>
@@ -109,7 +124,8 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 				)
 			}
 			<p class="body">
-				Have an account? <a href="/upload/">Sign in to send a print job</a>.
+				<span data-signed-out>Have an account? <a href="/upload/">Sign in to send a print job</a>.</span>
+				<span data-uploader hidden>Signed in? <a href="/upload/">Go to My orders</a> to send a print or check on one.</span>
 			</p>
 		</section>
 	</main>
@@ -120,7 +136,130 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 	<div class="check-strip" aria-hidden="true"></div>
 </BaseLayout>
 
+<script>
+	// Show whether you're signed in. Tokens are read from this browser only (no page data is personal),
+	// so the page itself stays the same static file for everyone.
+	import { getUser, signOut } from '../lib/auth';
+
+	const show = (sel: string, on: boolean) =>
+		document.querySelectorAll<HTMLElement>(sel).forEach((el) => (el.hidden = !on));
+
+	getUser()
+		.then((user) => {
+			if (!user) return;
+			const canUpload = user.groups.some((g) => g === 'uploaders' || g === 'admins');
+			// Name if the account has one, otherwise the part of the email before the @.
+			const name = user.name && user.name !== user.email ? user.name : user.email.split('@')[0];
+			document.querySelectorAll('.account .who').forEach((el) => (el.textContent = name));
+			document.querySelectorAll('.account .avatar').forEach((el) => (el.textContent = name.charAt(0).toUpperCase()));
+			show('[data-signed-out]', false);
+			show('[data-signed-in]', true);
+			show('[data-uploader]', canUpload);
+			show('[data-no-upload]', !canUpload);
+			show('[data-admin]', user.isAdmin);
+			document.querySelectorAll('.signout').forEach((b) => b.addEventListener('click', () => signOut()));
+		})
+		.catch(() => undefined); // can't tell: leave the signed-out view
+
+	// Close the account menu on Escape or a click outside it.
+	const menu = document.querySelector<HTMLDetailsElement>('.account');
+	document.addEventListener('click', (e) => {
+		if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
+	});
+	document.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape' && menu?.open) {
+			menu.open = false;
+			menu.querySelector('summary')?.focus();
+		}
+	});
+</script>
+
 <style>
+	/* The [hidden] attribute must win over display rules like .button's inline-block */
+	[hidden] {
+		display: none !important;
+	}
+
+	/* Account menu (signed in) */
+	.account {
+		position: relative;
+	}
+	.account summary {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: 4px var(--space-4) 4px 4px;
+		list-style: none;
+	}
+	.account summary::-webkit-details-marker {
+		display: none;
+	}
+	.account summary::after {
+		content: '';
+		width: 0;
+		height: 0;
+		border: 5px solid transparent;
+		border-top-color: currentColor;
+		margin-top: 5px;
+	}
+	.avatar {
+		display: inline-grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--radius-pill);
+		background: var(--mustard);
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 16px;
+	}
+	.who {
+		max-width: 12rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.account-menu {
+		position: absolute;
+		right: 0;
+		top: calc(100% + var(--space-2));
+		z-index: 10;
+		min-width: 12rem;
+		margin: 0;
+		padding: var(--space-2);
+		list-style: none;
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		border-top: 4px solid var(--pickle);
+		box-shadow: 0 8px 24px rgb(28 28 28 / 0.16);
+	}
+	nav .account-menu a,
+	.account-menu button {
+		display: block;
+		width: 100%;
+		padding: var(--space-2) var(--space-4);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		font: 500 15px/22px var(--font-sans);
+		color: var(--ink);
+		text-align: left;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	nav .account-menu a:hover,
+	nav .account-menu a:focus-visible,
+	.account-menu button:hover,
+	.account-menu button:focus-visible {
+		background: var(--cream);
+		color: var(--tomato-deep);
+	}
+	.account-menu li:last-child {
+		margin-top: var(--space-2);
+		padding-top: var(--space-2);
+		border-top: 2px dotted var(--board-text);
+	}
+
 	/* Styles in an .astro file only apply to this page (Astro scopes them). */
 	@media (prefers-reduced-motion: no-preference) {
 		:global(html) {
