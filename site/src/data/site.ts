@@ -1,13 +1,14 @@
 // Site-wide content you'll want to edit without touching page code.
 
 // Shown as a mailto link in the Contact section. Leave empty to hide the email link.
-// TODO(Samuel): confirm which address to publish (it will be visible to spam bots).
-export const CONTACT_EMAIL = '';
+// Visible to spam bots once published.
+export const CONTACT_EMAIL = 'samuelsegrave@gmail.com';
 
-// About section, one string per paragraph. TODO(Samuel): rewrite in your own words.
+// About section, one string per paragraph. PLACEHOLDER text - TODO(Samuel): rewrite in your own words.
 export const ABOUT = [
-	'The Samwich Shop is a small home workshop where projects get made for friends, family and the occasional neighbor: printed, cut, shaped or coded.',
-	'Nothing here is for sale online. If you have an account, you can send a print job straight to the shop queue.',
+	'The Samwich Shop started the way most workshops do: one tool, one project, and a garage that slowly ran out of floor space. These days it is a small home shop where ideas get built to order, stacked high and served fresh.',
+	'Some days that means a run of printed parts, other days a cutting board, a welded bracket or a little piece of software to keep it all organized. Every project gets the same treatment: measured twice, made with care, and handed over warm.',
+	'Nothing here is for sale online. If you have an account, you can send a print job straight to the shop queue; otherwise, say hello below.',
 ];
 
 // The crafts on the "menu board". Order = order on the page.
