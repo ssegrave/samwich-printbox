@@ -279,7 +279,31 @@ Stages from here (replace the old 5-8):
    - [ ] 9.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
      hotspot, a second person's slicer sends a job that shows up in the admin queue
    - [ ] 9.3 Sender how-to on the website (CA cert script, add-by-IP, personal code); revoke = disable that user
-10. Virtual H3C + A1 (each extra VP = another private IP + Elastic IP, ~$3.65/mo each, so ~$7.30/mo for both)
+10. Virtual H3C + A1 - **changed Dec 16: private, over Tailscale ($0 extra)**. Samuel's use: H3C + A1 are his
+   own printers (reached over Tailscale only); the P1S is shared (public EIP later for others, private address
+   for Samuel). Each VP still needs its own IP (slicers use fixed ports 3000/3002/8883/990 by IP only), but the
+   extra ones are free secondary private IPs, not Elastic IPs. The server keeps exactly one public IPv4 (the
+   EIP) for outbound (Tailscale, S3, SSM, apt, ghcr.io - which has no IPv6).
+   - [x] 10.2 Dec 16 (Claude, Samuel's yes): secondary private IPs on `eni-043a3e4f24deb3654`:
+     **172.31.7.218 = H3C**, **172.31.9.132 = A1** (P1S stays 172.31.8.238, primary, has the EIP). Ubuntu:
+     `/etc/netplan/60-printbox-vps.yaml` (static addresses on ens5; cloud-init file untouched). Outbound still
+     leaves from 172.31.8.238 (default route src), public IP still 3.230.59.163. Undo: delete the file,
+     `netplan apply`, `aws ec2 unassign-private-ip-addresses`.
+   - [x] 10.3 Dec 16: Tailscale 1.106.6 on the server (official apt repo via tailscale.com/install.sh; NOT
+     covered by unattended-upgrades -> part of the update routine), node `samwich-bambuddy` (100.77.18.69),
+     subnet router for 172.31.8.238/32, 172.31.7.218/32, 172.31.9.132/32 only; routes approved and key
+     expiry disabled in the Tailscale admin console. No inbound SG rules needed. samdesk joined (shows as
+     `samdesk-1`; old offline `samdesk` entry to remove); Windows accepts the routes automatically.
+     Laptop: install Tailscale + sign in.
+   - [x] 10.4 Dec 16 (Samuel, Bambuddy UI): VPs `zz H3C Mordecai` (bind 172.31.7.218) and `zz A1 Remy`
+     (bind 172.31.9.132), File Manager mode, same folder as the P1S (bridge watches "Virtual Printer"),
+     target None, Bambuddy "Tailscale integration" OFF (it would use the node's single 100.x address).
+   - 10.5 Not needed: `VIRTUAL_PRINTER_ADVERTISE_ADDRESS` only applies when a VP mirrors a target printer
+     (MQTT bridge, net.info rewrite) - ours have none; `VIRTUAL_PRINTER_PASV_ADDRESS` is ignored by
+     Bambu Studio (uses EPSV). Both stay set (keeps the public P1S path right for PASV clients).
+   - [ ] 10.6 Checkpoint: first sends Dec 17 04:44Z reached the queue (H3C + A1 jobs, status new) but with no
+     sender: Bambu Studio used the VP cards' own codes. Redo with the personal code -> From: admin.
+     Then randomize the H3C/A1 card codes too.
    - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
      the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`, `zz Samwich A1`.
    - Printers (Dec 14): Telemachus = P1S, Mordecai = H3C, Remy = A1 -> three models, three VPs.
