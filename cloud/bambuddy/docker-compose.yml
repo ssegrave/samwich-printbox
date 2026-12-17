@@ -18,8 +18,9 @@ services:
       - PUID=1000
       - PGID=1000
       - PORT=8000
-      # The instance only sees its private IP; slicers reach it on the Elastic IP.
-      # Tells slicers where to upload (MQTT status) and where to open FTP passive data.
+      # The instance only sees its private IP; public slicers reach the P1S VP on the Elastic IP.
+      # Global (all VPs). ADVERTISE only matters for a VP with a target printer (ours have none);
+      # PASV is ignored by Bambu Studio (EPSV). Harmless for the Tailscale-only H3C/A1 (CLOUD.md 10.5).
       - VIRTUAL_PRINTER_ADVERTISE_ADDRESS=3.230.59.163
       - VIRTUAL_PRINTER_PASV_ADDRESS=3.230.59.163
     restart: unless-stopped

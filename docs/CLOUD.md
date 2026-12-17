@@ -276,6 +276,7 @@ Stages from here (replace the old 5-8):
    - [ ] 9.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
      code; senders get personal codes only), Bambuddy trash retention short, Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
      ~~answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"~~ (no: see stage 4 research)
+   - [x] 9.1c Dec 17: update routine written - see "Update routine" below.
    - [x] 9.1d Dec 17 (Claude, Samuel's yes): disk + health alarms, ~$0.50/mo.
      - Role `samwich-bambuddy-ec2` + AWS managed `CloudWatchAgentServerPolicy` (metrics/logs write only).
      - CloudWatch agent 1.300075.0 (arm64 .deb from `amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/arm64/latest/`,
@@ -327,6 +328,78 @@ Stages from here (replace the old 5-8):
 
 Related: `docs/INTAKE_SPEC.md` (customer intake design from the Bambuddy vs SimplyPrint
 chat; S3 incoming/approved/rejected + Lambda validator ideas for stage 4).
+
+## Update routine (server `samwich-bambuddy`)
+Once a month (and whenever a Bambuddy release fixes something you need). Shell on the server:
+`aws ssm start-session --target i-07577598f5d257a36 --profile samwich`, then `sudo -i`.
+Updating stops the virtual printers for about a minute: don't do it while someone is sending.
+
+**What updates itself and what doesn't**
+
+| Piece | Updates | How |
+|---|---|---|
+| Ubuntu packages | Automatically (security, daily) | unattended-upgrades; reboots are NOT automatic |
+| Bambuddy | **Manual**, pinned tag | steps 2-3 below |
+| printbox-bridge | **Manual** | step 4 |
+| Tailscale | **Manual** (own apt repo, not covered by unattended-upgrades) | step 5 |
+| CloudWatch agent | **Manual** (installed from a .deb) | step 6, every few months is fine |
+
+**1. Check the server**
+```bash
+df -h /                                  # disk (alarm fires at 80%)
+ls /var/run/reboot-required 2>/dev/null && cat /var/run/reboot-required.pkgs   # reboot pending?
+docker ps --format '{{.Names}} {{.Status}}'
+```
+If a reboot is pending: `reboot` (back in ~1 min; Bambuddy, the bridge, Tailscale and the agent all start by
+themselves). The status-check alarm will not fire for a short reboot.
+
+**2. Bambuddy: decide**
+Read the release notes at https://github.com/maziggy/bambuddy/releases since the pinned version
+(`grep image: /opt/bambuddy/docker-compose.yml`). Look for: virtual printer / FTP / user auth changes,
+database migrations, "breaking". Skip a release you don't need; don't jump many versions blind.
+
+**3. Bambuddy: back up, update, check**
+```bash
+cd /opt/bambuddy
+mkdir -p backups
+cp docker-compose.yml docker-compose.yml.bak-$(date +%Y%m%d)
+docker compose stop bambuddy
+tar czf backups/bambuddy_data-$(date +%Y%m%d).tgz -C /var/lib/docker/volumes/bambuddy_bambuddy_data/_data .
+sed -i 's#ghcr.io/maziggy/bambuddy:OLD#ghcr.io/maziggy/bambuddy:NEW#' docker-compose.yml   # e.g. 1.4.0 -> 1.5.0
+docker compose pull bambuddy && docker compose up -d
+docker image prune -f                    # old image is ~2 GB
+ss -ltn | grep -E ':(8883|990) '         # 3 VPs x 2 lines: 172.31.8.238, .7.218, .9.132
+docker logs --since 5m bambuddy 2>&1 | grep -i -E 'error|virtual printer' | tail
+```
+Then from Bambu Studio send a small job to one VP -> it appears in /admin/ within ~30 s with your sender.
+Update the tag in `cloud/bambuddy/docker-compose.yml` in git too, and keep only the last 2-3 backups.
+**Roll back:** put the old tag back, `docker compose stop bambuddy`, restore the volume from the tgz
+(empty `_data`, `tar xzf ... -C .../_data`), `docker compose up -d`.
+
+**4. Bridge** (only when `cloud/bambuddy/bridge/` changed in git, or every few months for Python/boto3
+security fixes): copy the changed files to `/opt/bambuddy/bridge/`, then
+`cd /opt/bambuddy && docker compose build --pull printbox-bridge && docker compose up -d printbox-bridge && docker image prune -f`;
+check `docker logs --since 5m printbox-bridge`.
+
+**5. Tailscale**
+```bash
+tailscale version
+apt-get update && apt-get install --only-upgrade -y tailscale
+tailscale status | head -3               # samwich-bambuddy online; routes unchanged
+```
+
+**6. CloudWatch agent** (every few months)
+```bash
+cd /tmp && curl -fsSLO https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/arm64/latest/amazon-cloudwatch-agent.deb
+dpkg -i -E ./amazon-cloudwatch-agent.deb && rm amazon-cloudwatch-agent.deb
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status    # running, configured
+```
+
+**Not on the server, but same monthly look:**
+- **Laptop/samdesk slicers:** after a Bambu Studio / OrcaSlicer update, re-add Bambuddy's CA to `printer.cer` if
+  sends start failing with a certificate error (stage 3.4).
+- **Website/CDK:** `cd site; npm outdated; npm audit`; Vite pin (stage 5 TODO); `cd infra; pip list --outdated`
+  (aws-cdk-lib). Deploy with the usual diff -> deploy.
 
 ## What runs where (end state)
 | Piece | Where | Why |
