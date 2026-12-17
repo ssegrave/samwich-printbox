@@ -1,61 +1,186 @@
 ---
 // The home page. Files in src/pages/ become URLs: index.astro -> "/".
+// Words and portfolio items live in src/data/ so they can change without touching this file.
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { ABOUT, CONTACT_EMAIL, MENU } from '../data/site';
+import { PORTFOLIO } from '../data/portfolio';
+
+const year = new Date().getFullYear();
+const ticket = (n: number) => String(n).padStart(2, '0');
 ---
 
-<BaseLayout title="The Samwich Shop - coming soon">
+<BaseLayout title="The Samwich Shop">
 	<div class="check-strip" aria-hidden="true"></div>
+
+	<header class="top">
+		<a class="brand" href="/" aria-label="The Samwich Shop, home">
+			<img src="/samwich-shop-logo-ink.svg" alt="" width="48" height="46" />
+		</a>
+		<nav aria-label="Main">
+			<a href="#work">Work</a>
+			<a href="#menu">Menu</a>
+			<a href="#about">About</a>
+			<a href="#contact">Contact</a>
+			<a class="button ghost small-button" href="/upload/">Sign in</a>
+		</nav>
+	</header>
+
 	<main>
-		<section class="ticket">
-			<p class="label ticket-top">Now serving <span>Ticket 01</span></p>
-			<h1>
-				<img
-					class="logo"
-					src="/samwich-shop-logo-ink.svg"
-					alt="The Samwich Shop"
-					width="164"
-					height="158"
-				/>
-			</h1>
-			<p class="lead">
-				A maker shop for woodworking, 3D printing, metalworking and software.
+		<section class="hero">
+			<div class="ticket hero-ticket">
+				<p class="label ticket-top">Now serving <span>Ticket 01</span></p>
+				<h1>
+					<img
+						class="logo"
+						src="/samwich-shop-logo-ink.svg"
+						alt="The Samwich Shop"
+						width="164"
+						height="158"
+					/>
+				</h1>
+				<p class="lead">A maker shop for woodworking, 3D printing, metalworking and software.</p>
+				<a class="pill label" href="#work">Fresh off the bench</a>
+			</div>
+		</section>
+
+		<section id="work" class="section">
+			<p class="label kicker">Fresh off the bench</p>
+			<h2>Recent work</h2>
+			<ul class="grid" role="list">
+				{
+					PORTFOLIO.map((item, i) => (
+						<li class="tile">
+							{item.image ? (
+								<img class="photo" src={item.image} alt={item.alt ?? ''} loading="lazy" />
+							) : (
+								<div class="photo placeholder" role="img" aria-label="Photo coming soon">
+									<span class="label">Photo coming soon</span>
+								</div>
+							)}
+							<div class="tile-body">
+								<p class="label tile-meta">
+									<span>{item.craft}</span>
+									<span>No. {ticket(i + 2)}</span>
+								</p>
+								<h3>{item.title}</h3>
+								{item.caption && <p class="muted">{item.caption}</p>}
+							</div>
+						</li>
+					))
+				}
+			</ul>
+		</section>
+
+		<section id="menu" class="board" aria-labelledby="menu-title">
+			<div class="board-inner">
+				<p class="label kicker board-kicker">What we make</p>
+				<h2 id="menu-title">On the menu</h2>
+				<dl>
+					{
+						MENU.map((m) => (
+							<div class="menu-item">
+								<dt>{m.name}</dt>
+								<dd>
+									{m.blurb}
+									{m.detail && <span class="detail">{m.detail}</span>}
+								</dd>
+							</div>
+						))
+					}
+				</dl>
+			</div>
+		</section>
+
+		<section id="about" class="section narrow">
+			<p class="label kicker">About the shop</p>
+			<h2>Made to order, by hand</h2>
+			{ABOUT.map((p) => <p class="body">{p}</p>)}
+		</section>
+
+		<section id="contact" class="section narrow contact">
+			<p class="label kicker">Say hello</p>
+			<h2>Contact</h2>
+			{
+				CONTACT_EMAIL ? (
+					<p class="body">
+						Questions or ideas? Email{' '}
+						<a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+					</p>
+				) : (
+					<p class="body muted">Contact details coming soon.</p>
+				)
+			}
+			<p class="body">
+				Have an account? <a href="/upload/">Sign in to send a print job</a>.
 			</p>
-			<p class="soon label">Fresh off the bench soon</p>
 		</section>
 	</main>
+
+	<footer>
+		<p class="small muted">&copy; {year} The Samwich Shop</p>
+	</footer>
 	<div class="check-strip" aria-hidden="true"></div>
 </BaseLayout>
 
 <style>
 	/* Styles in an .astro file only apply to this page (Astro scopes them). */
-	main {
-		min-height: calc(100vh - 64px);
+	@media (prefers-reduced-motion: no-preference) {
+		:global(html) {
+			scroll-behavior: smooth;
+		}
+	}
+
+	/* Top bar */
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		flex-wrap: wrap;
+		max-width: 72rem;
+		margin: 0 auto;
+		padding: var(--space-4) var(--space-6);
+	}
+	.brand {
+		display: inline-flex;
+		line-height: 0;
+	}
+	nav {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2) var(--space-6);
+		flex-wrap: wrap;
+	}
+	nav a:not(.button) {
+		color: var(--ink);
+		font-weight: 500;
+		text-decoration: none;
+	}
+	nav a:not(.button):hover,
+	nav a:not(.button):focus-visible {
+		color: var(--tomato-deep);
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+	.small-button {
+		padding: 8px var(--space-4);
+		font-size: 14px;
+	}
+
+	/* Hero ticket */
+	.hero {
 		display: grid;
 		place-items: center;
-		padding: var(--space-12) var(--space-6);
+		padding: var(--space-6) var(--space-6) var(--space-12);
 	}
-	.ticket {
-		width: min(100%, 36rem);
-		background: var(--paper);
-		border-radius: var(--radius-md);
-		padding: var(--space-6);
+	.hero-ticket {
 		box-shadow: 0 1px 0 rgb(28 28 28 / 0.08);
-		outline: 2px dashed var(--board-text);
-		outline-offset: calc(var(--space-2) * -1);
-		text-align: center;
-	}
-	.ticket-top {
-		display: flex;
-		justify-content: space-between;
-		margin: 0 0 var(--space-4);
-		color: var(--muted);
 	}
 	h1 {
 		margin: 0;
 		line-height: 0;
 	}
-	/* Logo: one colour (ink on cream/paper), scaled proportionally, never stretched.
-	   Clear space >= space-6 around it at small sizes. */
+	/* Logo: one colour (ink on paper), scaled proportionally, never stretched. */
 	.logo {
 		width: min(100%, 320px);
 		height: auto;
@@ -66,14 +191,156 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		max-width: 28rem;
 		font-size: 20px;
 		line-height: 30px;
-		color: var(--ink-soft);
 	}
-	.soon {
+	.pill {
 		display: inline-block;
 		margin: var(--space-6) 0 0;
 		padding: var(--space-2) var(--space-4);
 		border-radius: var(--radius-pill);
 		background: var(--mustard);
 		color: var(--ink);
+		text-decoration: none;
+	}
+	.pill:focus-visible {
+		outline: 3px solid var(--tomato-deep);
+		outline-offset: 2px;
+	}
+
+	/* Sections */
+	.section {
+		max-width: 72rem;
+		margin: 0 auto;
+		padding: var(--space-12) var(--space-6);
+		scroll-margin-top: var(--space-6);
+	}
+	.narrow {
+		max-width: 44rem;
+	}
+	.kicker {
+		margin: 0;
+		color: var(--tomato-deep);
+	}
+	h2 {
+		margin: var(--space-2) 0 var(--space-6);
+		font-size: clamp(30px, 5vw, 40px);
+		line-height: 1.1;
+	}
+	.body {
+		margin: 0 0 var(--space-4);
+		font-size: 18px;
+		line-height: 28px;
+	}
+
+	/* Portfolio grid */
+	.grid {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+		gap: var(--space-6);
+	}
+	.tile {
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		overflow: hidden;
+		box-shadow: 0 1px 0 rgb(28 28 28 / 0.08);
+	}
+	.photo {
+		display: block;
+		width: 100%;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+	}
+	.placeholder {
+		display: grid;
+		place-items: center;
+		background: var(--cream);
+		outline: 2px dashed var(--board-text);
+		outline-offset: calc(var(--space-2) * -1);
+		color: var(--muted);
+	}
+	.tile-body {
+		padding: var(--space-4) var(--space-4) var(--space-6);
+	}
+	.tile-meta {
+		display: flex;
+		justify-content: space-between;
+		margin: 0 0 var(--space-2);
+		color: var(--muted);
+	}
+	h3 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-weight: 400;
+		font-size: 22px;
+		line-height: 28px;
+		color: var(--ink);
+	}
+	.tile-body .muted {
+		margin: var(--space-2) 0 0;
+	}
+
+	/* Menu board: ink chalkboard, cream/mustard type */
+	.board {
+		background: var(--ink);
+		color: var(--board-text);
+		scroll-margin-top: var(--space-6);
+	}
+	.board-inner {
+		max-width: 56rem;
+		margin: 0 auto;
+		padding: var(--space-12) var(--space-6);
+	}
+	.board-kicker {
+		color: var(--mustard);
+	}
+	.board h2 {
+		color: var(--cream);
+	}
+	dl {
+		margin: 0;
+	}
+	.menu-item {
+		display: grid;
+		grid-template-columns: minmax(10rem, 14rem) 1fr;
+		gap: var(--space-2) var(--space-6);
+		padding: var(--space-4) 0;
+		border-top: 2px dotted var(--board-rule);
+	}
+	.menu-item:last-child {
+		border-bottom: 2px dotted var(--board-rule);
+	}
+	dt {
+		font-family: var(--font-display);
+		font-size: 24px;
+		line-height: 30px;
+		color: var(--cream);
+	}
+	dd {
+		margin: 0;
+		font-size: 17px;
+		line-height: 26px;
+	}
+	.detail {
+		display: block;
+		margin-top: var(--space-2);
+		font-size: 14px;
+		line-height: 20px;
+		color: var(--mustard);
+	}
+	@media (max-width: 36rem) {
+		.menu-item {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	/* Footer */
+	footer {
+		text-align: center;
+		padding: var(--space-6);
+	}
+	footer p {
+		margin: 0;
 	}
 </style>
