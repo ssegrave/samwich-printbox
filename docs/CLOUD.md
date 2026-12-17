@@ -276,6 +276,19 @@ Stages from here (replace the old 5-8):
    - [ ] 9.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
      code; senders get personal codes only), Bambuddy trash retention short, Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
      ~~answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"~~ (no: see stage 4 research)
+   - [x] 9.1d Dec 17 (Claude, Samuel's yes): disk + health alarms, ~$0.50/mo.
+     - Role `samwich-bambuddy-ec2` + AWS managed `CloudWatchAgentServerPolicy` (metrics/logs write only).
+     - CloudWatch agent 1.300075.0 (arm64 .deb from `amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/arm64/latest/`,
+       not in apt -> part of the update routine), enabled at boot. Config in git:
+       `cloud/cloudwatch/amazon-cloudwatch-agent.json` (on the server under
+       `/opt/aws/amazon-cloudwatch-agent/etc/`): `CWAgent/disk_used_percent` for `/` every 60 s, dims
+       path=/, InstanceId, fstype=ext4. Reload after editing: `amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:<json>`.
+     - SNS topic `samwich-alerts` -> email (Samuel's Gmail; must be confirmed from the email).
+     - Alarms (alarm + OK actions -> samwich-alerts): `samwich-bambuddy-disk-80` (max > 80% for 2 x 5 min,
+       missing = missing) and `samwich-bambuddy-status-check` (StatusCheckFailed >= 1 for 5 x 1 min, missing =
+       breaching, so a stopped instance alarms too).
+     - Undo: delete alarms + topic, `systemctl disable --now amazon-cloudwatch-agent` + `dpkg -r
+       amazon-cloudwatch-agent`, detach the policy.
    - [ ] 9.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
      hotspot, a second person's slicer sends a job that shows up in the admin queue
    - [ ] 9.3 Sender how-to on the website (CA cert script, add-by-IP, personal code); revoke = disable that user
