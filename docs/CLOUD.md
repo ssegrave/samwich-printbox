@@ -273,12 +273,14 @@ Stages from here (replace the old 5-8):
      "Your uploads" with status chips); Upload link on `/admin/`; non-admins are pointed to `/upload/`.
    - Later: per-user upload limits if needed.
 9. Go public with the VP (Samuel's yes required)
-   - [ ] 9.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
+   - [x] 9.1 (done Dec 17, see 9.1a-d) Hardening first: VP card access code = long random value never shared (it's an anonymous master
      code; senders get personal codes only), Bambuddy trash retention short, Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
      ~~answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"~~ (no: see stage 4 research)
    - [x] 9.1a Dec 17 (Samuel, Bambuddy UI): card access codes of all three VPs (P1S, H3C Mordecai, A1 Remy)
      set to random 8-digit values, not recorded anywhere. Everyone sends with personal codes only (Connect
      slicer page). Test send after the change skipped (Samuel).
+   - [x] 9.1b Dec 17 (Samuel): Bambuddy File Manager trash retention = 1 day (bridge trashes each file after
+     handing it to S3; S3 keeps the copy).
    - [x] 9.1c Dec 17: update routine written - see "Update routine" below.
    - [x] 9.1d Dec 17 (Claude, Samuel's yes): disk + health alarms, ~$0.50/mo.
      - Role `samwich-bambuddy-ec2` + AWS managed `CloudWatchAgentServerPolicy` (metrics/logs write only).
@@ -287,7 +289,7 @@ Stages from here (replace the old 5-8):
        `cloud/cloudwatch/amazon-cloudwatch-agent.json` (on the server under
        `/opt/aws/amazon-cloudwatch-agent/etc/`): `CWAgent/disk_used_percent` for `/` every 60 s, dims
        path=/, InstanceId, fstype=ext4. Reload after editing: `amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:<json>`.
-     - SNS topic `samwich-alerts` -> email (Samuel's Gmail; must be confirmed from the email).
+     - SNS topic `samwich-alerts` -> email (Samuel's Gmail; confirmed Dec 17).
      - Alarms (alarm + OK actions -> samwich-alerts): `samwich-bambuddy-disk-80` (max > 80% for 2 x 5 min,
        missing = missing) and `samwich-bambuddy-status-check` (StatusCheckFailed >= 1 for 5 x 1 min, missing =
        breaching, so a stopped instance alarms too).
