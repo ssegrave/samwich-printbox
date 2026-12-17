@@ -1,12 +1,17 @@
 ---
-// Upload a print file (docs/CLOUD.md stage 8). For accounts in `uploaders` or `admins`.
-// The file goes straight from the browser to S3 with a one-time form from the API, then through the
-// same validator as slicer sends, and into Samuel's queue.
+// "My orders": the signed-in user's dashboard (docs/CLOUD.md stage 8, stage 11 option 2).
+// For accounts in `uploaders` or `admins`. Upload a print file, then follow each one as an order
+// ticket. The file goes straight from the browser to S3 with a one-time form from the API, then
+// through the same validator as slicer sends, and into Samuel's queue.
+// Text from uploaded files (title, file name, filament names) is untrusted: only ever textContent.
 import BaseLayout from '../layouts/BaseLayout.astro';
+
+// Order tracker steps. Which one is reached/current/stopped is worked out from the status below.
+const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 ---
 
-<BaseLayout title="Upload a print - The Samwich Shop" noindex>
-	<main class="upload-page">
+<BaseLayout title="My orders - The Samwich Shop" noindex>
+	<main class="orders-page">
 		<p id="loading" class="muted center-text">Checking your sign-in...</p>
 
 		<section class="ticket" id="no-access" hidden>
@@ -15,41 +20,107 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 			<p class="actions"><button class="button ghost signout" type="button">Sign out</button></p>
 		</section>
 
-		<section id="panel" hidden>
-			<div class="ticket">
-				<p class="label ticket-top">Order up <span id="who-email"></span></p>
-				<h1>Send a print</h1>
-				<p class="muted">
-					Slice it first, then in Bambu Studio or OrcaSlicer choose <strong>File &gt; Export &gt;
-					Export plate sliced file</strong>. Upload that <code>.gcode.3mf</code> (up to 200 MB).
+		<div id="panel" hidden>
+			<header class="page-head">
+				<div>
+					<p class="label kicker">Order up</p>
+					<h1>My orders</h1>
+					<p class="muted small" id="who-email"></p>
+				</div>
+				<p class="head-actions">
+					<a class="button ghost small-btn" href="/">Home</a>
+					<a class="button ghost small-btn" href="/account/">Account</a>
+					<button class="button ghost small-btn signout" type="button">Sign out</button>
 				</p>
+			</header>
+
+			<section class="send" aria-labelledby="send-title">
+				<div class="send-text">
+					<h2 id="send-title">Send a print</h2>
+					<p class="muted small">
+						Slice it, then choose <strong>File &gt; Export &gt; Export plate sliced file</strong> in
+						Bambu Studio or OrcaSlicer. Upload that <code>.gcode.3mf</code> (up to 200 MB).
+					</p>
+				</div>
 				<label class="drop" id="drop">
 					<input type="file" id="file" accept=".3mf" />
 					<span id="drop-text">Choose a file, or drop it here</span>
 				</label>
 				<progress id="progress" max="1" value="0" hidden></progress>
 				<p id="msg" role="status" hidden></p>
-				<p class="actions">
-					<a class="button ghost" href="/account/">Account</a>
-					<button class="button ghost signout" type="button">Sign out</button>
-				</p>
-			</div>
+			</section>
 
-			<h2 class="mine-title">Your uploads</h2>
-			<p id="mine-msg" class="muted center-text">Loading...</p>
-			<ul id="mine" class="mine"></ul>
-		</section>
+			<section aria-labelledby="orders-title">
+				<h2 id="orders-title" class="orders-title">Your orders</h2>
+				<p id="mine-msg" class="muted center-text">Loading...</p>
+				<ul id="mine" class="orders" role="list"></ul>
+			</section>
+		</div>
 	</main>
+
+	<!-- One order ticket, filled in by the script for each upload. -->
+	<template id="order-tpl">
+		<li class="order">
+			<p class="label order-top">
+				<span class="order-no"></span>
+				<span class="stamp"></span>
+			</p>
+			<div class="order-main">
+				<div class="thumb"><img alt="" /></div>
+				<div class="order-text">
+					<h3 class="order-title"></h3>
+					<p class="muted small order-file"></p>
+					<ul class="facts" role="list"></ul>
+					<ul class="swatches" role="list"></ul>
+				</div>
+			</div>
+			<ol class="tracker" role="list">
+				{
+					STEPS.map((s) => (
+						<li class="step">
+							<span class="dot" aria-hidden="true" />
+							<span class="step-name">{s}</span>
+							<span class="visually-hidden step-state" />
+						</li>
+					))
+				}
+			</ol>
+			<p class="order-note"></p>
+			<ul class="reasons" role="list"></ul>
+		</li>
+	</template>
 </BaseLayout>
 
 <script>
 	import { getUser, signIn, signOut } from '../lib/auth';
-	import { api, sendToS3, type Job } from '../lib/api';
+	import { api, sendToS3, type Job, type Status } from '../lib/api';
 
 	const $ = (id: string) => document.getElementById(id)!;
-	const STATUS_TEXT: Record<string, string> = {
-		new: 'Waiting for review', approved: 'Approved', printing: 'Printing', done: 'Printed',
-		failed: 'Print failed', rejected: 'Not accepted', invalid: "Couldn't use this file",
+
+	// Rubber-stamp text on each ticket.
+	const STAMP: Record<Status, string> = {
+		new: 'Waiting for review', approved: 'In line', printing: 'Printing', done: 'Printed',
+		failed: 'Print failed', rejected: 'Not accepted', invalid: "Couldn't use file",
+	};
+	// The sentence under the tracker: what's happening and what happens next.
+	const NOTE: Record<Status, string> = {
+		new: 'Samuel will look it over and confirm the filament soon.',
+		approved: 'Approved! It is in line for a printer.',
+		printing: 'On the printer now.',
+		done: 'Printed! Samuel will be in touch about pick-up.',
+		failed: 'The print failed partway. Samuel will try again or get in touch.',
+		rejected: "Samuel didn't take this one. Ask him if you're not sure why.",
+		invalid: "This file couldn't be used. Fix the issue below in your slicer and upload it again:",
+	};
+	// Tracker: how many steps are complete, and which step (if any) stopped. Steps: Sent, Reviewed, Printing, Done.
+	const TRACK: Record<Status, { done: number; stopAt?: number }> = {
+		invalid: { done: 0, stopAt: 0 },
+		new: { done: 1 },
+		rejected: { done: 1, stopAt: 1 },
+		approved: { done: 2 },
+		printing: { done: 2 },
+		failed: { done: 2, stopAt: 2 },
+		done: { done: 4 },
 	};
 	let busy = false;
 
@@ -60,45 +131,90 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		m.hidden = false;
 	}
 
+	const when = (iso: string) =>
+		new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+	function li(list: Element, text: string) {
+		const el = document.createElement('li');
+		el.textContent = text;
+		list.append(el);
+	}
+
 	async function loadMine() {
 		try {
 			const { jobs } = await api.myUploads();
-			$('mine').replaceChildren(...jobs.map(row));
-			$('mine-msg').textContent = jobs.length ? '' : 'Nothing yet.';
+			// Newest first; number them from the oldest so "No. 01" is your first order.
+			$('mine').replaceChildren(...jobs.map((job, i) => order(job, jobs.length - i)));
+			$('mine-msg').textContent = jobs.length ? '' : 'No orders yet. Send your first print above.';
+			$('mine-msg').hidden = jobs.length > 0;
 		} catch (err) {
+			$('mine-msg').hidden = false;
 			$('mine-msg').textContent = (err as Error).message;
 		}
 	}
 
-	function row(job: Job): HTMLElement {
-		const li = document.createElement('li');
-		const img = document.createElement('img');
-		img.alt = '';
+	function order(job: Job, no: number): HTMLElement {
+		const tpl = $('order-tpl') as HTMLTemplateElement;
+		const el = tpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+		const status: Status = job.status in TRACK ? job.status : 'new';
+		el.classList.add(`s-${status}`);
+
+		el.querySelector('.order-no')!.textContent = `No. ${String(no).padStart(2, '0')}`;
+		el.querySelector('.stamp')!.textContent = STAMP[status];
+
+		const img = el.querySelector('img')!;
 		if (job.thumbnailUrl?.startsWith('https://')) img.src = job.thumbnailUrl;
-		const text = document.createElement('div');
-		const name = document.createElement('strong');
-		name.textContent = job.title || job.name || job.originalFilename || 'Upload';
-		const sub = document.createElement('span');
-		sub.className = 'muted small';
-		sub.textContent = [job.originalFilename, new Date(job.createdAt).toLocaleString()].filter(Boolean).join(' · ');
-		text.append(name, sub);
-		if (job.reasons?.length) {
-			const r = document.createElement('span');
-			r.className = 'warn small';
-			r.textContent = job.reasons.join('; ');
-			text.append(r);
+		else el.querySelector('.thumb')!.classList.add('empty');
+
+		el.querySelector('.order-title')!.textContent = job.title || job.name || job.originalFilename || 'Upload';
+		el.querySelector('.order-file')!.textContent = [job.originalFilename, `Sent ${when(job.createdAt)}`]
+			.filter(Boolean)
+			.join(' · ');
+
+		const facts = el.querySelector('.facts')!;
+		if (job.printerModel) li(facts, job.printerModel.replace('Bambu Lab ', ''));
+		if (job.printTime) li(facts, job.printTime);
+		if (job.weightG != null) li(facts, `${job.weightG} g`);
+		if (job.plateCount && job.plateCount > 1) li(facts, `${job.plateCount} plates`);
+
+		const sw = el.querySelector('.swatches')!;
+		for (const f of (job.plates ?? []).flatMap((p) => p.filaments ?? [])) {
+			const s = document.createElement('li');
+			s.className = 'swatch';
+			const dot = document.createElement('i');
+			if (f.color && /^#[0-9a-f]{6,8}$/i.test(f.color)) dot.style.background = f.color.slice(0, 7);
+			s.append(dot, `${f.type ?? 'Filament'}${f.used_g != null ? ` ${f.used_g} g` : ''}`);
+			sw.append(s);
 		}
-		const chip = document.createElement('span');
-		chip.className = `chip s-${job.status}`;
-		chip.textContent = STATUS_TEXT[job.status] ?? job.status;
-		li.append(img, text, chip);
-		return li;
+
+		// Tracker: done steps, the current step, and a stopped step for rejected/failed/invalid.
+		const { done, stopAt } = TRACK[status];
+		el.querySelectorAll('.step').forEach((step, i) => {
+			let state = 'Not yet';
+			if (i === stopAt) {
+				step.classList.add('stopped');
+				state = 'Stopped here';
+			} else if (i < done) {
+				step.classList.add('reached');
+				state = 'Complete';
+			} else if (i === done && stopAt === undefined) {
+				step.classList.add('current');
+				state = 'In progress';
+				step.setAttribute('aria-current', 'step');
+			}
+			step.querySelector('.step-state')!.textContent = `: ${state}`;
+		});
+
+		el.querySelector('.order-note')!.textContent = NOTE[status];
+		const reasons = el.querySelector('.reasons')!;
+		for (const r of job.reasons ?? []) li(reasons, r);
+		return el;
 	}
 
 	async function upload(file: File) {
 		if (busy) return;
 		if (!file.name.toLowerCase().endsWith('.3mf')) {
-			return say('That isn\'t a .gcode.3mf file. Export the plate sliced file from your slicer.', 'warn');
+			return say("That isn't a .gcode.3mf file. Export the plate sliced file from your slicer.", 'warn');
 		}
 		busy = true;
 		const bar = $('progress') as HTMLProgressElement;
@@ -108,7 +224,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		try {
 			const form = await api.uploadForm(file.name, file.size);
 			await sendToS3(form, file, (p) => (bar.value = p));
-			say(`Sent! ${file.name} is being checked and will show below in a few seconds.`, 'ok');
+			say(`Sent! ${file.name} is being checked and will show up below in a few seconds.`, 'ok');
 			// The validator usually finishes within seconds; refresh the list a few times.
 			for (const ms of [3000, 8000, 20000]) setTimeout(loadMine, ms);
 		} catch (err) {
@@ -129,7 +245,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 			$('no-access').hidden = false;
 			return;
 		}
-		$('who-email').textContent = user.email;
+		$('who-email').textContent = `Signed in as ${user.email}`;
 		$('panel').hidden = false;
 
 		const input = $('file') as HTMLInputElement;
@@ -156,24 +272,102 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 </script>
 
 <style>
-	.upload-page {
-		max-width: 44rem;
+	.orders-page {
+		max-width: 52rem;
 		margin: 0 auto;
 		padding: var(--space-12) var(--space-6);
+	}
+	#panel {
 		display: grid;
 		gap: var(--space-6);
-	}
-	.upload-page .ticket {
-		width: 100%;
 	}
 	.center-text {
 		text-align: center;
 	}
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* Header */
+	.page-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-end;
+		gap: var(--space-4);
+		flex-wrap: wrap;
+	}
+	.kicker {
+		margin: 0;
+		color: var(--pickle);
+	}
+	.kicker::before {
+		content: '';
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin-right: var(--space-2);
+		border-radius: var(--radius-pill);
+		background: currentColor;
+	}
+	h1 {
+		margin: var(--space-2) 0 0;
+		font-size: clamp(34px, 6vw, 48px);
+		line-height: 1.05;
+	}
+	.page-head .muted {
+		margin: var(--space-2) 0 0;
+	}
+	.head-actions {
+		display: flex;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+		margin: 0;
+	}
+	.small-btn {
+		padding: 8px var(--space-4);
+		font-size: 14px;
+	}
+
+	/* Send a print: compact card, text beside the drop zone on wide screens */
+	.send {
+		display: grid;
+		grid-template-columns: 1fr minmax(14rem, 18rem);
+		gap: var(--space-2) var(--space-6);
+		align-items: center;
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		border-top: 6px solid var(--tomato-deep);
+		padding: var(--space-6);
+	}
+	.send h2 {
+		margin: 0 0 var(--space-2);
+		font-size: 26px;
+		line-height: 32px;
+	}
+	.send-text p {
+		margin: 0;
+	}
+	.send progress,
+	.send #msg {
+		grid-column: 1 / -1;
+	}
+	#msg {
+		margin: 0;
+	}
+	@media (max-width: 40rem) {
+		.send {
+			grid-template-columns: 1fr;
+		}
+	}
 	.drop {
 		display: grid;
 		place-items: center;
-		min-height: 140px;
-		margin: var(--space-4) 0 var(--space-2);
+		min-height: 96px;
 		border: 2px dashed var(--muted);
 		border-radius: var(--radius-md);
 		background: var(--cream);
@@ -181,6 +375,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		font-weight: 700;
 		color: var(--ink);
 		padding: var(--space-4);
+		text-align: center;
 	}
 	.drop.over,
 	.drop:focus-within {
@@ -206,60 +401,218 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		color: var(--tomato-deep);
 		font-weight: 500;
 	}
-	.mine-title {
-		margin: var(--space-6) 0 0;
+
+	/* Order tickets */
+	.orders-title {
+		margin: var(--space-6) 0 var(--space-4);
 		font-size: 30px;
 	}
-	.mine {
+	.orders {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: var(--space-2);
-	}
-	.mine li {
-		display: grid;
-		grid-template-columns: 56px 1fr auto;
 		gap: var(--space-4);
-		align-items: center;
+	}
+	.orders :global(.order) {
 		background: var(--paper);
 		border-radius: var(--radius-md);
-		padding: var(--space-2) var(--space-4);
+		padding: var(--space-4) var(--space-6) var(--space-6);
+		outline: 2px dashed var(--board-text);
+		outline-offset: calc(var(--space-2) * -1);
 	}
-	.mine img {
-		width: 56px;
-		height: 56px;
-		object-fit: contain;
-		background: var(--cream);
+	.orders :global(.order-top) {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: var(--space-4);
+		margin: 0 0 var(--space-4);
+		padding-bottom: var(--space-2);
+		border-bottom: 2px dotted var(--board-text);
+		color: var(--muted);
+	}
+	/* Rubber stamp: outlined, slightly tilted, colour by status */
+	.orders :global(.stamp) {
+		padding: 2px 10px;
+		border: 2px solid currentColor;
 		border-radius: var(--radius-sm);
+		color: var(--ink);
+		transform: rotate(-3deg);
+		white-space: nowrap;
 	}
-	.mine div {
+	.orders :global(.s-approved .stamp),
+	.orders :global(.s-printing .stamp) {
+		background: var(--mustard);
+		border-color: var(--ink);
+	}
+	.orders :global(.s-done .stamp) {
+		color: var(--pickle);
+	}
+	.orders :global(.s-failed .stamp),
+	.orders :global(.s-rejected .stamp),
+	.orders :global(.s-invalid .stamp) {
+		color: var(--tomato-deep);
+	}
+
+	.orders :global(.order-main) {
 		display: grid;
+		grid-template-columns: 96px 1fr;
+		gap: var(--space-4);
+		align-items: start;
+	}
+	.orders :global(.thumb) {
+		width: 96px;
+		height: 96px;
+		border-radius: var(--radius-sm);
+		background: var(--cream);
+		overflow: hidden;
+	}
+	.orders :global(.thumb img) {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	.orders :global(.thumb.empty img) {
+		display: none;
+	}
+	.orders :global(.order-text) {
 		min-width: 0;
 		word-break: break-word;
 	}
-	.chip {
-		font: 700 12px/16px var(--font-sans);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		padding: 4px 10px;
+	.orders :global(.order-title) {
+		margin: 0;
+		font-family: var(--font-display);
+		font-weight: 400;
+		font-size: 22px;
+		line-height: 28px;
+		color: var(--ink);
+	}
+	.orders :global(.order-file) {
+		margin: 2px 0 var(--space-2);
+	}
+	.orders :global(.facts),
+	.orders :global(.swatches) {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.orders :global(.facts li) {
+		padding: 2px 10px;
 		border-radius: var(--radius-pill);
 		background: var(--cream);
 		color: var(--ink);
-		white-space: nowrap;
+		font-size: 14px;
 	}
-	.chip.s-approved,
-	.chip.s-printing {
-		background: var(--mustard);
+	.orders :global(.swatches) {
+		margin-top: var(--space-2);
 	}
-	.chip.s-done {
+	.orders :global(.swatch) {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 14px;
+		color: var(--ink-soft);
+	}
+	.orders :global(.swatch i) {
+		width: 14px;
+		height: 14px;
+		border-radius: var(--radius-pill);
+		background: var(--board-text);
+		box-shadow: inset 0 0 0 1px rgb(28 28 28 / 0.25);
+	}
+
+	/* Tracker: four dots joined by a line. Reached = pickle, current = mustard, stopped = tomato. */
+	.orders :global(.tracker) {
+		list-style: none;
+		margin: var(--space-6) 0 var(--space-4);
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+	}
+	.orders :global(.step) {
+		position: relative;
+		display: grid;
+		justify-items: center;
+		gap: var(--space-2);
+		text-align: center;
+		font-size: 14px;
+		color: var(--muted);
+	}
+	/* the line to the previous step */
+	.orders :global(.step + .step)::before {
+		content: '';
+		position: absolute;
+		top: 9px;
+		right: 50%;
+		width: 100%;
+		height: 4px;
+		background: var(--board-text);
+		z-index: 0;
+	}
+	.orders :global(.step.reached)::before,
+	.orders :global(.step.current)::before,
+	.orders :global(.step.stopped)::before {
 		background: var(--pickle);
-		color: var(--cream);
 	}
-	.chip.s-rejected,
-	.chip.s-invalid,
-	.chip.s-failed {
+	.orders :global(.dot) {
+		position: relative;
+		z-index: 1;
+		width: 22px;
+		height: 22px;
+		border-radius: var(--radius-pill);
+		background: var(--paper);
+		border: 3px solid var(--board-text);
+	}
+	.orders :global(.step.reached .dot) {
+		background: var(--pickle);
+		border-color: var(--pickle);
+	}
+	.orders :global(.step.current .dot) {
+		background: var(--mustard);
+		border-color: var(--ink);
+	}
+	.orders :global(.step.stopped .dot) {
 		background: var(--tomato-deep);
-		color: var(--cream);
+		border-color: var(--tomato-deep);
+	}
+	.orders :global(.step.reached),
+	.orders :global(.step.current),
+	.orders :global(.step.stopped) {
+		color: var(--ink);
+		font-weight: 700;
+	}
+	.orders :global(.step.stopped) {
+		color: var(--tomato-deep);
+	}
+
+	.orders :global(.order-note) {
+		margin: 0;
+		color: var(--ink-soft);
+	}
+	.orders :global(.s-failed .order-note),
+	.orders :global(.s-rejected .order-note),
+	.orders :global(.s-invalid .order-note) {
+		color: var(--tomato-deep);
+		font-weight: 500;
+	}
+	.orders :global(.reasons) {
+		margin: var(--space-2) 0 0;
+		padding-left: var(--space-6);
+		color: var(--tomato-deep);
+	}
+	.orders :global(.reasons:empty) {
+		display: none;
+	}
+	@media (max-width: 30rem) {
+		.orders :global(.order-main) {
+			grid-template-columns: 64px 1fr;
+		}
+		.orders :global(.thumb) {
+			width: 64px;
+			height: 64px;
+		}
 	}
 </style>
