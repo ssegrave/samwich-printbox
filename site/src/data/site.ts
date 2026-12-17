@@ -7,24 +7,20 @@ export const CONTACT_EMAIL = 'samuelsegrave@gmail.com';
 // About section, one string per paragraph. PLACEHOLDER text - TODO(Samuel): rewrite in your own words.
 export const ABOUT = [
 	'The Samwich Shop started the way most workshops do: one tool, one project, and a garage that slowly ran out of floor space. These days it is a small home shop where ideas get built to order, stacked high and served fresh.',
-	'Some days that means a run of printed parts, other days a cutting board, a welded bracket or a little piece of software to keep it all organized. Every project gets the same treatment: measured twice, made with care, and handed over warm.',
+	'Some days that means a run of printed parts, other days a cutting board or a little piece of software to keep it all organized. Every project gets the same treatment: measured twice, made with care, and handed over warm.',
 	'Nothing here is for sale online. If you have an account, you can send a print job straight to the shop queue; otherwise, say hello below.',
 ];
 
-// The crafts on the "menu board". Order = order on the page.
-export const MENU = [
+// Cards in the Services section. Order = order on the page.
+export const SERVICES = [
 	{
-		name: '3D printing',
+		name: '3D Printing',
 		blurb: 'Functional parts, gifts and prototypes, printed in-house.',
 		detail: 'Bambu Lab P1S "Telemachus", H3C "Mordecai" and A1 "Remy".',
 	},
 	{
 		name: 'Woodworking',
-		blurb: 'Furniture, boards and shop projects.',
-	},
-	{
-		name: 'Metalworking',
-		blurb: 'Brackets, fixtures and repairs.',
+		blurb: 'Furniture, cutting boards and shop projects, built by hand.',
 	},
 	{
 		name: 'Software',

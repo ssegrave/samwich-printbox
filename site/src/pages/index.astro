@@ -1,9 +1,8 @@
 ---
 // The home page. Files in src/pages/ become URLs: index.astro -> "/".
-// Words and portfolio items live in src/data/ so they can change without touching this file.
+// Words and services live in src/data/ so they can change without touching this file.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { ABOUT, CONTACT_EMAIL, MENU } from '../data/site';
-import { PORTFOLIO } from '../data/portfolio';
+import { ABOUT, CONTACT_EMAIL, SERVICES } from '../data/site';
 
 const year = new Date().getFullYear();
 const ticket = (n: number) => String(n).padStart(2, '0');
@@ -17,8 +16,7 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 			<img src="/samwich-shop-logo-ink.svg" alt="" width="48" height="46" />
 		</a>
 		<nav aria-label="Main">
-			<a href="#work">Work</a>
-			<a href="#menu">Menu</a>
+			<a href="#services">Services</a>
 			<a href="#about">About</a>
 			<a href="#contact">Contact</a>
 			<a class="button ghost small-button" href="/upload/">Sign in</a>
@@ -38,57 +36,26 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 						height="158"
 					/>
 				</h1>
-				<p class="lead">A maker shop for woodworking, 3D printing, metalworking and software.</p>
-				<a class="pill label" href="#work">Fresh off the bench</a>
+				<p class="lead">A maker shop for 3D printing, woodworking and software.</p>
+				<a class="pill label" href="#services">See the menu</a>
 			</div>
 		</section>
 
-		<section id="work" class="section">
-			<p class="label kicker">Fresh off the bench</p>
-			<h2>Recent work</h2>
-			<ul class="grid" role="list">
+		<section id="services" class="section" aria-labelledby="services-title">
+			<p class="label kicker">What we make</p>
+			<h2 id="services-title">Services</h2>
+			<ul class="cards" role="list">
 				{
-					PORTFOLIO.map((item, i) => (
-						<li class="tile">
-							{item.image ? (
-								<img class="photo" src={item.image} alt={item.alt ?? ''} loading="lazy" />
-							) : (
-								<div class="photo placeholder" role="img" aria-label="Photo coming soon">
-									<span class="label">Photo coming soon</span>
-								</div>
-							)}
-							<div class="tile-body">
-								<p class="label tile-meta">
-									<span>{item.craft}</span>
-									<span>No. {ticket(i + 2)}</span>
-								</p>
-								<h3>{item.title}</h3>
-								{item.caption && <p class="muted">{item.caption}</p>}
-							</div>
+					SERVICES.map((svc, i) => (
+						<li class="card">
+							<p class="label card-no">No. {ticket(i + 1)}</p>
+							<h3>{svc.name}</h3>
+							<p class="card-blurb">{svc.blurb}</p>
+							{svc.detail && <p class="card-detail small">{svc.detail}</p>}
 						</li>
 					))
 				}
 			</ul>
-		</section>
-
-		<section id="menu" class="board" aria-labelledby="menu-title">
-			<div class="board-inner">
-				<p class="label kicker board-kicker">What we make</p>
-				<h2 id="menu-title">On the menu</h2>
-				<dl>
-					{
-						MENU.map((m) => (
-							<div class="menu-item">
-								<dt>{m.name}</dt>
-								<dd>
-									{m.blurb}
-									{m.detail && <span class="detail">{m.detail}</span>}
-								</dd>
-							</div>
-						))
-					}
-				</dl>
-			</div>
 		</section>
 
 		<section id="about" class="pickle-band" aria-labelledby="about-title">
@@ -218,7 +185,7 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 	.narrow {
 		max-width: 44rem;
 	}
-	/* Pickle green: section kickers, craft labels, the About band and menu-board bullets.
+	/* Pickle green: section kickers, card tops and numbers, and the About band.
 	   Tomato stays the brand/link/button colour. Pickle on cream ~4.8:1, cream on pickle the same. */
 	.kicker {
 		margin: 0;
@@ -259,126 +226,47 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 		line-height: 28px;
 	}
 
-	/* Portfolio grid */
-	.grid {
+	/* Services cards */
+	.cards {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 		gap: var(--space-6);
 	}
-	.tile {
+	.card {
+		display: flex;
+		flex-direction: column;
 		background: var(--paper);
+		border-top: 6px solid var(--pickle);
 		border-radius: var(--radius-md);
-		overflow: hidden;
+		padding: var(--space-6);
 		box-shadow: 0 1px 0 rgb(28 28 28 / 0.08);
 	}
-	.photo {
-		display: block;
-		width: 100%;
-		aspect-ratio: 4 / 3;
-		object-fit: cover;
-	}
-	.placeholder {
-		display: grid;
-		place-items: center;
-		background: var(--cream);
-		outline: 2px dashed var(--board-text);
-		outline-offset: calc(var(--space-2) * -1);
-		color: var(--muted);
-	}
-	.tile-body {
-		padding: var(--space-4) var(--space-4) var(--space-6);
-	}
-	.tile-meta {
-		display: flex;
-		justify-content: space-between;
+	.card-no {
 		margin: 0 0 var(--space-2);
-		color: var(--muted);
-	}
-	.tile-meta span:first-child {
 		color: var(--pickle);
 	}
-	.tile {
-		border-top: 6px solid var(--pickle);
-	}
 	h3 {
-		margin: 0;
+		margin: 0 0 var(--space-2);
 		font-family: var(--font-display);
 		font-weight: 400;
-		font-size: 22px;
-		line-height: 28px;
+		font-size: 26px;
+		line-height: 32px;
 		color: var(--ink);
 	}
-	.tile-body .muted {
-		margin: var(--space-2) 0 0;
-	}
-
-	/* Menu board: ink chalkboard, cream/mustard type */
-	.board {
-		background: var(--ink);
-		color: var(--board-text);
-		scroll-margin-top: var(--space-6);
-	}
-	.board-inner {
-		max-width: 56rem;
-		margin: 0 auto;
-		padding: var(--space-12) var(--space-6);
-	}
-	.board-kicker {
-		color: var(--mustard);
-	}
-	.board h2 {
-		color: var(--cream);
-	}
-	dl {
-		margin: 0;
-	}
-	.menu-item {
-		display: grid;
-		grid-template-columns: minmax(10rem, 14rem) 1fr;
-		gap: var(--space-2) var(--space-6);
-		padding: var(--space-4) 0;
-		border-top: 2px dotted var(--board-rule);
-	}
-	.menu-item:last-child {
-		border-bottom: 2px dotted var(--board-rule);
-	}
-	dt::before {
-		/* pickle "olive on a toothpick" bullet; decorative only */
-		content: '';
-		display: inline-block;
-		width: 12px;
-		height: 12px;
-		margin-right: var(--space-2);
-		border-radius: var(--radius-pill);
-		background: var(--pickle);
-		box-shadow: 0 0 0 2px var(--cream);
-		vertical-align: 2px;
-	}
-	dt {
-		font-family: var(--font-display);
-		font-size: 24px;
-		line-height: 30px;
-		color: var(--cream);
-	}
-	dd {
-		margin: 0;
+	.card-blurb {
+		margin: 0 0 var(--space-4);
 		font-size: 17px;
 		line-height: 26px;
 	}
-	.detail {
-		display: block;
-		margin-top: var(--space-2);
-		font-size: 14px;
-		line-height: 20px;
-		color: var(--mustard);
-	}
-	@media (max-width: 36rem) {
-		.menu-item {
-			grid-template-columns: 1fr;
-		}
+	/* Printer names sit at the bottom of the card, on a dotted rule like a menu line */
+	.card-detail {
+		margin: auto 0 0;
+		padding-top: var(--space-4);
+		border-top: 2px dotted var(--board-rule);
+		color: var(--muted);
 	}
 
 	/* Footer */
