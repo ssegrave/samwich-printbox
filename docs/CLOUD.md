@@ -276,6 +276,9 @@ Stages from here (replace the old 5-8):
    - [ ] 9.1 Hardening first: VP card access code = long random value never shared (it's an anonymous master
      code; senders get personal codes only), Bambuddy trash retention short, Bambuddy pinned + update routine, disk-usage alarm, EC2 role still put-only,
      ~~answer INTAKE_SPEC open question "does the VP expose FTP listing/download?"~~ (no: see stage 4 research)
+   - [x] 9.1a Dec 17 (Samuel, Bambuddy UI): card access codes of all three VPs (P1S, H3C Mordecai, A1 Remy)
+     set to random 8-digit values, not recorded anywhere. Everyone sends with personal codes only (Connect
+     slicer page). Test send after the change skipped (Samuel).
    - [x] 9.1c Dec 17: update routine written - see "Update routine" below.
    - [x] 9.1d Dec 17 (Claude, Samuel's yes): disk + health alarms, ~$0.50/mo.
      - Role `samwich-bambuddy-ec2` + AWS managed `CloudWatchAgentServerPolicy` (metrics/logs write only).
@@ -319,7 +322,7 @@ Stages from here (replace the old 5-8):
      (05:25Z) and `zz H3C Mordecai` (05:26Z) with Samuel's personal code ("FTP login ... as user 1") ->
      bridge -> validator -> jobs status new, sender admin, models A1 / H3C. (First sends at 04:44Z used the
      VP cards' own codes -> no sender; those two test jobs can be rejected.)
-   - [ ] Randomize the H3C/A1 card access codes (like 9.1a) so only personal codes work.
+   - [x] H3C/A1 card access codes randomized Dec 17 (with 9.1a).
    - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
      the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`, `zz Samwich A1`.
    - Printers (Dec 14): Telemachus = P1S, Mordecai = H3C, Remy = A1 -> three models, three VPs.
