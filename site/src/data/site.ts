@@ -12,11 +12,17 @@ export const ABOUT = [
 ];
 
 // Cards in the Services section. Order = order on the page.
-export const SERVICES = [
+export const SERVICES: {
+	name: string;
+	blurb: string;
+	detail?: string;
+	link?: { href: string; text: string };
+}[] = [
 	{
 		name: '3D Printing',
 		blurb: 'Functional parts, gifts and prototypes, printed in-house.',
 		detail: 'Bambu Lab P1S "Telemachus", H3C "Mordecai" and A1 "Remy".',
+		link: { href: '#order', text: 'Send a print job' },
 	},
 	{
 		name: 'Woodworking',
@@ -25,5 +31,21 @@ export const SERVICES = [
 	{
 		name: 'Software',
 		blurb: 'Small tools and automations, like the print queue behind this site.',
+	},
+];
+
+// "Order up" section: how the self-serve print queue works. Order = order on the page.
+export const ORDER_STEPS = [
+	{
+		name: 'Slice it',
+		text: 'Set up your model in Bambu Studio or OrcaSlicer and export the sliced plate (.gcode.3mf).',
+	},
+	{
+		name: 'Send it',
+		text: 'Sign in and upload the file. It is checked automatically and lands in the shop queue.',
+	},
+	{
+		name: 'Pick it up',
+		text: 'Samuel confirms the filament and starts the print. Follow its status on your uploads page.',
 	},
 ];

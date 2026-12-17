@@ -2,7 +2,7 @@
 // The home page. Files in src/pages/ become URLs: index.astro -> "/".
 // Words and services live in src/data/ so they can change without touching this file.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { ABOUT, CONTACT_EMAIL, SERVICES } from '../data/site';
+import { ABOUT, CONTACT_EMAIL, ORDER_STEPS, SERVICES } from '../data/site';
 
 const year = new Date().getFullYear();
 const ticket = (n: number) => String(n).padStart(2, '0');
@@ -17,6 +17,7 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 		</a>
 		<nav aria-label="Main">
 			<a href="#services">Services</a>
+			<a href="#order">Order up</a>
 			<a href="#about">About</a>
 			<a href="#contact">Contact</a>
 			<a class="button ghost small-button" href="/upload/">Sign in</a>
@@ -52,10 +53,38 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 							<h3>{svc.name}</h3>
 							<p class="card-blurb">{svc.blurb}</p>
 							{svc.detail && <p class="card-detail small">{svc.detail}</p>}
+							{svc.link && (
+								<a class="card-link" href={svc.link.href}>
+									{svc.link.text} <span aria-hidden="true">&rarr;</span>
+								</a>
+							)}
 						</li>
 					))
 				}
 			</ul>
+		</section>
+
+		<section id="order" class="board" aria-labelledby="order-title">
+			<div class="board-inner">
+				<p class="label kicker board-kicker">Self-serve 3D printing</p>
+				<h2 id="order-title">Order up</h2>
+				<p class="body board-lead">Have a print you want made? Send the sliced file straight to the shop queue.</p>
+				<ol class="steps" role="list">
+					{
+						ORDER_STEPS.map((step, i) => (
+							<li class="step">
+								<span class="step-no" aria-hidden="true">{i + 1}</span>
+								<h3>{step.name}</h3>
+								<p>{step.text}</p>
+							</li>
+						))
+					}
+				</ol>
+				<div class="board-actions">
+					<a class="button order-button" href="/upload/">Send a print job</a>
+					<p class="small invite">Invite only for now. Need access? <a href="#contact">Ask Samuel</a>.</p>
+				</div>
+			</div>
 		</section>
 
 		<section id="about" class="pickle-band" aria-labelledby="about-title">
@@ -267,6 +296,90 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 		padding-top: var(--space-4);
 		border-top: 2px dotted var(--board-rule);
 		color: var(--muted);
+	}
+
+	.card-link {
+		margin-top: var(--space-4);
+		font-weight: 700;
+		color: var(--tomato-deep);
+		text-decoration: none;
+	}
+	.card-link:hover,
+	.card-link:focus-visible {
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+
+	/* Order up: ink chalkboard band with cream text and mustard accents */
+	.board {
+		background: var(--ink);
+		color: var(--board-text);
+		scroll-margin-top: var(--space-6);
+	}
+	.board-inner {
+		max-width: 72rem;
+		margin: 0 auto;
+		padding: var(--space-12) var(--space-6);
+	}
+	.board-kicker {
+		color: var(--mustard);
+	}
+	.board h2,
+	.board h3 {
+		color: var(--cream);
+	}
+	.board-lead {
+		max-width: 40rem;
+	}
+	.steps {
+		list-style: none;
+		margin: var(--space-6) 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+		gap: var(--space-6);
+	}
+	.step {
+		padding-top: var(--space-4);
+		border-top: 2px dotted var(--board-rule);
+	}
+	.step-no {
+		display: inline-grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		margin-bottom: var(--space-2);
+		border-radius: var(--radius-pill);
+		background: var(--mustard);
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 22px;
+	}
+	.step p {
+		margin: 0;
+		font-size: 17px;
+		line-height: 26px;
+	}
+	.board-actions {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--space-4) var(--space-6);
+	}
+	/* Mustard on ink: the tomato button is too dark to stand out on the chalkboard */
+	.order-button {
+		background: var(--mustard);
+		border-color: var(--mustard);
+		color: var(--ink);
+	}
+	.order-button:focus-visible {
+		outline-color: var(--cream);
+	}
+	.invite {
+		margin: 0;
+	}
+	.board a:not(.button) {
+		color: var(--mustard);
 	}
 
 	/* Footer */
