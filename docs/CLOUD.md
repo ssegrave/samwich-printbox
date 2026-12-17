@@ -295,8 +295,25 @@ Stages from here (replace the old 5-8):
        breaching, so a stopped instance alarms too).
      - Undo: delete alarms + topic, `systemctl disable --now amazon-cloudwatch-agent` + `dpkg -r
        amazon-cloudwatch-agent`, detach the policy.
-   - [ ] 9.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
-     hotspot, a second person's slicer sends a job that shows up in the admin queue
+   - **Decided Dec 17 (risk review): don't open the P1S to 0.0.0.0/0.** Risks of opening: pre-auth bugs in
+     Bambuddy's FTPS/MQTT/bind code reachable by any scanner; code guessing from many IPs (8 digits, 5
+     tries/min/IP); one Bambuddy serves all three VPs, so a crash takes Samuel's own printers down too.
+     Without a code nobody can send, list or download, and the web UI/SSH stay closed, but the services
+     themselves are reachable. **Tiers:** *uploaders* (Cognito group, web upload only, zero open ports) and
+     a smaller, stricter *senders* tier (new Cognito group `senders` + Bambuddy user in an upload-only
+     group + personal code) for direct slicer sends. Until 9.2 is built, everyone else uses /upload/.
+     Also noted: senders' G-code runs on Samuel's printers (validator checks printer/nozzle, not G-code) -
+     only accept files from trusted people; G-code checks = possible later validator work.
+   - [ ] 9.2 (new plan) "Allow my network" for the senders tier: signed-in `senders` click a button on the
+     site -> API adds their current IPv4 /32 (from the request) to a managed prefix list with who/when ->
+     the P1S SG rules allow only that prefix list (instead of 0.0.0.0/0) -> entries expire after ~30 days
+     (scheduled cleanup), clicking again renews. Lambda may modify only that prefix list. Limits: ~10
+     networks at once (60 SG rules / 5 port rules; quota can be raised); shared CGNAT IPs (5G home,
+     Starlink, phones) let others behind that IP reach the ports (still need a code). Checkpoint: a sender
+     on another network allows it, sends from the slicer with their personal code -> job in /admin/ with
+     their name; a non-allowed network can't connect.
+   - [ ] ~~9.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
+     hotspot, a second person's slicer sends a job that shows up in the admin queue~~ (replaced above)
    - [ ] 9.3 Sender how-to on the website (CA cert script, add-by-IP, personal code); revoke = disable that user
 10. Virtual H3C + A1 - **changed Dec 16: private, over Tailscale ($0 extra)**. Samuel's use: H3C + A1 are his
    own printers (reached over Tailscale only); the P1S is shared (public EIP later for others, private address
@@ -325,6 +342,15 @@ Stages from here (replace the old 5-8):
      bridge -> validator -> jobs status new, sender admin, models A1 / H3C. (First sends at 04:44Z used the
      VP cards' own codes -> no sender; those two test jobs can be rejected.)
    - [x] H3C/A1 card access codes randomized Dec 17 (with 9.1a).
+   - [x] 10.7 Dec 17 Tailscale lock-down (Samuel pasted the policy + converted the node; Claude checked).
+     Policy in git: `cloud/tailscale/policy.hujson` (replaced the default allow-all). Server node converted
+     to a tagged machine `tag:printbox` (no longer owned by Samuel, never expires). Rules: Samuel's devices
+     <-> each other (autogroup:self, all ports); Samuel's devices -> the 3 VP addresses on tcp 3000, 3002,
+     8883, 990, 50000-50099 only; nothing with tag:printbox as source (server can only answer). Routes
+     auto-approved for tag:printbox. Policy test: tag:printbox denied samdesk 445/3389/22. Checked:
+     samdesk reaches 8883/990 on all three VPs; Bambuddy UI (8000) not reachable over Tailscale (use the
+     SSM tunnel); server -> samdesk 445/3389/22 blocked; routes still primary. New devices of Samuel's
+     (laptop) work without changes.
    - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
      the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`, `zz Samwich A1`.
    - Printers (Dec 14): Telemachus = P1S, Mordecai = H3C, Remy = A1 -> three models, three VPs.

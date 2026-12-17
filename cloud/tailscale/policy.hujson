@@ -1,0 +1,40 @@
+// Tailscale policy for Samuel's tailnet (docs/CLOUD.md stage 10.7). Pasted into
+// login.tailscale.com -> Access controls (JSON editor). Keep this copy in sync.
+//
+// Goal: the AWS server (tag:printbox) can't start connections to anything; Samuel's
+// devices can reach each other as before, and reach the virtual printers only on
+// the printer ports.
+{
+	"tagOwners": {
+		"tag:printbox": ["autogroup:admin"],
+	},
+
+	"grants": [
+		// Samuel's own devices <-> each other (what the default policy allowed between them).
+		{"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+
+		// Samuel's devices -> the virtual printers (subnet routes on samwich-bambuddy):
+		// 3000/3002 bind, 8883 MQTT, 990 FTPS, 50000-50099 FTP passive (10 per VP id).
+		{
+			"src": ["autogroup:member"],
+			"dst": ["172.31.8.238/32", "172.31.7.218/32", "172.31.9.132/32"],
+			"ip":  ["tcp:3000", "tcp:3002", "tcp:8883", "tcp:990", "tcp:50000-50099"],
+		},
+
+		// No rule has tag:printbox as src: the server can only answer, never start a connection.
+	],
+
+	// Routes advertised by the tagged server are approved automatically (e.g. after re-install).
+	"autoApprovers": {
+		"routes": {
+			"172.31.8.238/32": ["tag:printbox"],
+			"172.31.7.218/32": ["tag:printbox"],
+			"172.31.9.132/32": ["tag:printbox"],
+		},
+	},
+
+	// Checked by Tailscale on save: the server must not reach samdesk.
+	"tests": [
+		{"src": "tag:printbox", "deny": ["100.72.254.75:445", "100.72.254.75:3389", "100.72.254.75:22"]},
+	],
+}
