@@ -301,9 +301,11 @@ Stages from here (replace the old 5-8):
    - 10.5 Not needed: `VIRTUAL_PRINTER_ADVERTISE_ADDRESS` only applies when a VP mirrors a target printer
      (MQTT bridge, net.info rewrite) - ours have none; `VIRTUAL_PRINTER_PASV_ADDRESS` is ignored by
      Bambu Studio (uses EPSV). Both stay set (keeps the public P1S path right for PASV clients).
-   - [ ] 10.6 Checkpoint: first sends Dec 17 04:44Z reached the queue (H3C + A1 jobs, status new) but with no
-     sender: Bambu Studio used the VP cards' own codes. Redo with the personal code -> From: admin.
-     Then randomize the H3C/A1 card codes too.
+   - [x] 10.6 Checkpoint passed Dec 17: from samdesk over Tailscale, Bambu Studio sent to `zz A1 Remy`
+     (05:25Z) and `zz H3C Mordecai` (05:26Z) with Samuel's personal code ("FTP login ... as user 1") ->
+     bridge -> validator -> jobs status new, sender admin, models A1 / H3C. (First sends at 04:44Z used the
+     VP cards' own codes -> no sender; those two test jobs can be rejected.)
+   - [ ] Randomize the H3C/A1 card access codes (like 9.1a) so only personal codes work.
    - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
      the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`, `zz Samwich A1`.
    - Printers (Dec 14): Telemachus = P1S, Mordecai = H3C, Remy = A1 -> three models, three VPs.
