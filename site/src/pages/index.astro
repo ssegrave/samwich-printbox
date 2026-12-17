@@ -91,10 +91,12 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 			</div>
 		</section>
 
-		<section id="about" class="section narrow">
-			<p class="label kicker">About the shop</p>
-			<h2>Made to order, by hand</h2>
-			{ABOUT.map((p) => <p class="body">{p}</p>)}
+		<section id="about" class="pickle-band" aria-labelledby="about-title">
+			<div class="section narrow">
+				<p class="label kicker">About the shop</p>
+				<h2 id="about-title">Made to order, by hand</h2>
+				{ABOUT.map((p) => <p class="body">{p}</p>)}
+			</div>
 		</section>
 
 		<section id="contact" class="section narrow contact">
@@ -216,9 +218,35 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 	.narrow {
 		max-width: 44rem;
 	}
+	/* Pickle green: section kickers, craft labels, the About band and menu-board bullets.
+	   Tomato stays the brand/link/button colour. Pickle on cream ~4.8:1, cream on pickle the same. */
 	.kicker {
 		margin: 0;
-		color: var(--tomato-deep);
+		color: var(--pickle);
+	}
+	.kicker::before {
+		content: '';
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin-right: var(--space-2);
+		border-radius: var(--radius-pill);
+		background: currentColor;
+		vertical-align: 0;
+	}
+	.pickle-band {
+		background: var(--pickle);
+		color: var(--cream);
+		scroll-margin-top: var(--space-6);
+	}
+	.pickle-band h2 {
+		color: var(--cream);
+	}
+	.pickle-band .kicker {
+		color: var(--cream); /* mustard on pickle is only ~2.7:1 */
+	}
+	.pickle-band .kicker::before {
+		background: var(--mustard);
 	}
 	h2 {
 		margin: var(--space-2) 0 var(--space-6);
@@ -269,6 +297,12 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 		margin: 0 0 var(--space-2);
 		color: var(--muted);
 	}
+	.tile-meta span:first-child {
+		color: var(--pickle);
+	}
+	.tile {
+		border-top: 6px solid var(--pickle);
+	}
 	h3 {
 		margin: 0;
 		font-family: var(--font-display);
@@ -310,6 +344,18 @@ const ticket = (n: number) => String(n).padStart(2, '0');
 	}
 	.menu-item:last-child {
 		border-bottom: 2px dotted var(--board-rule);
+	}
+	dt::before {
+		/* pickle "olive on a toothpick" bullet; decorative only */
+		content: '';
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		margin-right: var(--space-2);
+		border-radius: var(--radius-pill);
+		background: var(--pickle);
+		box-shadow: 0 0 0 2px var(--cream);
+		vertical-align: 2px;
 	}
 	dt {
 		font-family: var(--font-display);
