@@ -72,9 +72,36 @@ const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 							your internet address changes or the 30 days run out.
 						</li>
 						<li>
-							<strong>Trust the shop's printer certificate.</strong> Samuel will send you a small setup
-							file for Bambu Studio / OrcaSlicer. Run it once (and again after a slicer update if sending
-							stops working), then fully quit and reopen the slicer.
+							<strong>Trust the shop's printer certificate.</strong> Bambu Studio and OrcaSlicer only talk to
+							printers whose certificate they know, so the shop's has to be added once.
+							<div class="cert">
+								<p>
+									<strong>Windows (easiest):</strong>
+									<a href="/senders/bambuddy-slicer-cert.cmd" download>download the setup file</a>,
+									double-click it and say yes to the administrator prompt. Your browser and Windows will
+									warn you because the file isn't signed: choose <em>Keep</em>, then <em>More info &gt;
+									Run anyway</em>.
+								</p>
+								<p class="small muted">
+									What it does: it was made by the shop's Bambuddy server (open-source software). It
+									adds the shop's certificate to your slicers' own <code>printer.cer</code> file (after
+									making a backup), not to Windows, and adds a small scheduled task that puts it back
+									after slicer updates. It doesn't download or send anything. You can open it in Notepad
+									to read it. To remove the task later, run it with <code>/uninstall</code>.
+								</p>
+								<p>
+									<strong>Mac, Linux, or rather do it by hand:</strong>
+									<a href="/senders/bambuddy-virtual-printer-ca.crt" download>download the certificate</a>
+									and paste its contents at the end of the slicer's <code>resources/cert/printer.cer</code>
+									(Mac: inside the app, <code>Contents/Resources/cert/printer.cer</code>). Keep the
+									certificates already in that file.
+								</p>
+								<p class="small muted">
+									Check: its SHA-256 fingerprint is
+									<code class="fp">0A:EF:27:56:BD:A2:22:2B:97:60:F4:54:DB:40:3A:18:5E:51:1B:BC:60:17:62:53:A7:E1:2A:22:D3:9A:1C:0B</code>.
+								</p>
+							</div>
+							Then fully quit and reopen the slicer.
 						</li>
 						<li>
 							<strong>Add the printer:</strong> in Bambu Studio, open the Device tab, add a printer by IP
@@ -542,6 +569,19 @@ const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 		cursor: pointer;
 		font-weight: 700;
 		color: var(--tomato-deep);
+	}
+	.cert {
+		margin: var(--space-2) 0;
+		padding: var(--space-2) var(--space-4);
+		border-left: 4px solid var(--mustard);
+		background: var(--cream);
+		border-radius: var(--radius-sm);
+	}
+	.cert p {
+		margin: var(--space-2) 0;
+	}
+	.fp {
+		word-break: break-all;
 	}
 	.howto ol {
 		margin: var(--space-4) 0 0;

@@ -1,3 +1,6 @@
 * text=auto
 *.bat text eol=crlf
 *.sh  text eol=lf
+*.cmd text eol=crlf
+# Files served exactly as Bambuddy made them (stage 9.3)
+site/public/senders/** -text
