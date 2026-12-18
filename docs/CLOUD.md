@@ -98,7 +98,9 @@ codes/min per address. Web upload form (INTAKE_SPEC Phase 5) later for people wh
    - [x] 3.2 Dec 14 2026 (via SSM send-command): Docker 29.10.2 + Compose v5.8.1 from Docker's apt repo
      (Ubuntu `resolute`); Bambuddy `ghcr.io/maziggy/bambuddy:1.4.0` (arm64) from `/opt/bambuddy/docker-compose.yml`
      (copy in `cloud/bambuddy/`), host networking, NET_BIND_SERVICE, volumes bambuddy_data/_logs, TZ America/New_York.
-     Web UI (:8000, all interfaces; SG blocks it) via:
+     Web UI (:8000, all interfaces; SG blocks it): **since Dec 18 http://172.31.8.238:8000 over Tailscale**
+     (policy grant for Samuel's devices, tcp:8000 on that address only; checked: Tailscale yes, public no).
+     Fallback if Tailscale is down, the SSM tunnel:
      `aws ssm start-session --target i-07577598f5d257a36 --document-name AWS-StartPortForwardingSession --parameters "portNumber=8000,localPortNumber=18000" --profile samwich`
      then http://localhost:18000. Update: bump tag, `docker compose pull && docker compose up -d` (no in-app updates in Docker).
    - [x] 3.3 Dec 14 2026: user auth on (admin user; personal slicer code under Settings -> Virtual Printer);
@@ -369,8 +371,8 @@ Stages from here (replace the old 5-8):
      <-> each other (autogroup:self, all ports); Samuel's devices -> the 3 VP addresses on tcp 3000, 3002,
      8883, 990, 50000-50099 only; nothing with tag:printbox as source (server can only answer). Routes
      auto-approved for tag:printbox. Policy test: tag:printbox denied samdesk 445/3389/22. Checked:
-     samdesk reaches 8883/990 on all three VPs; Bambuddy UI (8000) not reachable over Tailscale (use the
-     SSM tunnel); server -> samdesk 445/3389/22 blocked; routes still primary. New devices of Samuel's
+     samdesk reaches 8883/990 on all three VPs; Bambuddy UI (8000) not reachable over Tailscale (changed Dec 18: now allowed, see
+     stage 3); server -> samdesk 445/3389/22 blocked; routes still primary. New devices of Samuel's
      (laptop) work without changes.
    - VPs are per printer **model**, not per physical printer (slicers only send to a matching model; Samuel picks
      the real printer at print time). Name them by model: `zz Samwich P1S`, `zz Samwich H3C`, `zz Samwich A1`.
