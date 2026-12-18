@@ -31,6 +31,7 @@ export interface User {
 	name: string;
 	groups: string[];
 	isAdmin: boolean;
+	signedInAt: Date | null; // when this sign-in started (password + MFA), not the last token refresh
 }
 
 const redirectUri = () => `${location.origin}/auth/callback/`;
@@ -140,7 +141,16 @@ export async function getUser(): Promise<User | null> {
 		name: String(c.given_name ?? c.email ?? ''),
 		groups,
 		isAdmin: groups.includes('admins'),
+		signedInAt: typeof c.auth_time === 'number' ? new Date(c.auth_time * 1000) : null,
 	};
+}
+
+/** Get fresh tokens now (e.g. after changing your name, so the id token shows it). */
+export async function refreshSession(): Promise<void> {
+	const saved: Tokens | null = JSON.parse(localStorage.getItem(TOKENS_KEY) || 'null');
+	if (!saved?.refresh_token) return;
+	const fresh = await tokenRequest({ grant_type: 'refresh_token', refresh_token: saved.refresh_token });
+	localStorage.setItem(TOKENS_KEY, JSON.stringify(fresh));
 }
 
 export async function getAccessToken(): Promise<string | null> {

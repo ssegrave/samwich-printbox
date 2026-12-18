@@ -1,66 +1,219 @@
 ---
-// Account & security for any signed-in user: set up an authenticator app (MFA).
+// Account for any signed-in user: who you are, what your account can do, your orders at a glance,
+// and security (authenticator app, password, sign out everywhere).
 // Uses Cognito's own account functions with the user's access token (scope
 // aws.cognito.signin.user.admin); nothing here can touch anyone else's account.
+// The name is user-editable text: only ever set with textContent / input.value.
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
 <BaseLayout title="Account - The Samwich Shop" noindex>
-	<main class="center">
-		<section class="ticket" id="panel" hidden>
-			<p class="label ticket-top">Account &amp; security <span id="who-email"></span></p>
-			<h1>Authenticator app</h1>
+	<main class="account-page">
+		<p id="loading" class="muted center-text">Checking your sign-in...</p>
 
-			<div id="mfa-on" hidden>
-				<p class="ok">On. Each sign-in asks for a 6-digit code from your app.</p>
-			</div>
-
-			<div id="mfa-off" hidden>
-				<p>
-					Add a second step to your sign-in: a 6-digit code from an app on your phone
-					(Google Authenticator, Microsoft Authenticator, 1Password, ...).
+		<div id="panel" hidden>
+			<header class="page-head">
+				<div class="who">
+					<span class="avatar" id="avatar" aria-hidden="true"></span>
+					<div>
+						<p class="label kicker">Your account</p>
+						<h1 id="who-name"></h1>
+						<p class="muted small" id="who-email"></p>
+					</div>
+				</div>
+				<p class="head-actions">
+					<a class="button ghost small-btn" href="/">Home</a>
+					<a class="button ghost small-btn" href="/upload/" data-uploader hidden>My orders</a>
+					<a class="button ghost small-btn" href="/admin/" data-admin hidden>Admin queue</a>
+					<button class="button ghost small-btn" id="signout" type="button">Sign out</button>
 				</p>
-				<p><button class="button" id="start" type="button">Set up authenticator app</button></p>
-			</div>
+			</header>
 
-			<div id="setup" hidden>
-				<p><strong>1.</strong> In your authenticator app, add an account and scan this code:</p>
-				<div id="qr" class="qr" aria-label="QR code for your authenticator app"></div>
-				<p class="muted small">
-					Can't scan? Choose "enter a setup key" and type:<br /><code id="secret"></code>
-				</p>
-				<form id="verify">
-					<label for="code"><strong>2.</strong> Enter the 6-digit code the app shows:</label>
-					<input
-						id="code"
-						name="code"
-						inputmode="numeric"
-						autocomplete="one-time-code"
-						pattern="[0-9]{6}"
-						maxlength="6"
-						required
-					/>
-					<button class="button" type="submit">Turn on</button>
-				</form>
-			</div>
+			<p id="error" class="warn" role="alert" hidden></p>
 
-			<p id="error" class="warn" hidden></p>
-			<p class="actions"><a class="button ghost" href="/admin/">Back</a></p>
-		</section>
-		<p id="loading" class="muted">Checking your sign-in...</p>
+			<div class="grid">
+				<!-- Profile -->
+				<section class="card" aria-labelledby="profile-title">
+					<h2 id="profile-title">Profile</h2>
+					<dl class="facts">
+						<div>
+							<dt>Email</dt>
+							<dd><span id="email"></span> <span class="chip on" id="email-ok" hidden>Verified</span></dd>
+						</div>
+						<div>
+							<dt>Signed in</dt>
+							<dd id="signed-in"></dd>
+						</div>
+					</dl>
+					<form id="name-form" class="inline-form">
+						<label for="name">Your name <span class="muted small">(what the shop calls you)</span></label>
+						<div class="row">
+							<input id="name" name="name" autocomplete="given-name" maxlength="60" />
+							<button class="button small-btn" type="submit">Save</button>
+						</div>
+						<p id="name-msg" class="small" role="status" hidden></p>
+					</form>
+					<p class="muted small">To change your email, ask Samuel.</p>
+				</section>
+
+				<!-- Access -->
+				<section class="card" aria-labelledby="access-title">
+					<h2 id="access-title">What you can do</h2>
+					<ul class="access" role="list">
+						<li data-admin hidden>
+							<strong>Run the print queue</strong>
+							<span class="muted small">Approve and reject jobs, open files in the slicer.</span>
+							<a href="/admin/">Admin queue</a>
+						</li>
+						<li data-uploader hidden>
+							<strong>Upload print files</strong>
+							<span class="muted small">Send sliced files on the website and follow each order.</span>
+							<a href="/upload/">My orders</a>
+						</li>
+						<li data-sender hidden>
+							<strong>Send from your slicer</strong>
+							<span class="muted small" id="net-line">Checking your network...</span>
+							<a href="/upload/#direct">Slicer setup</a>
+						</li>
+						<li id="no-access" hidden>
+							<strong>Nothing yet</strong>
+							<span class="muted small">Your account is set up, but it can't send prints yet. Ask Samuel for access.</span>
+						</li>
+					</ul>
+				</section>
+
+				<!-- Orders at a glance (uploaders and admins) -->
+				<section class="card wide" aria-labelledby="orders-title" data-uploader hidden>
+					<div class="card-head">
+						<h2 id="orders-title">Your orders</h2>
+						<a href="/upload/">See all</a>
+					</div>
+					<ul class="stats" role="list" id="stats">
+						<li><span class="num" id="n-total">-</span><span class="label">Sent</span></li>
+						<li><span class="num" id="n-open">-</span><span class="label">In the works</span></li>
+						<li><span class="num" id="n-done">-</span><span class="label">Done</span></li>
+						<li><span class="num" id="n-stopped">-</span><span class="label">Not printed</span></li>
+					</ul>
+					<p class="muted small" id="orders-note">Files you've uploaded on the website.</p>
+				</section>
+
+				<!-- Security -->
+				<section class="card wide security" aria-labelledby="security-title">
+					<h2 id="security-title">Security</h2>
+
+					<div class="sec-item">
+						<div class="sec-head">
+							<h3>Authenticator app</h3>
+							<span class="chip" id="mfa-chip">Checking...</span>
+						</div>
+
+						<div id="mfa-on" hidden>
+							<p class="small">Each sign-in asks for a 6-digit code from your app. Lost your phone? Ask Samuel to reset it.</p>
+						</div>
+
+						<div id="mfa-off" hidden>
+							<p class="small">
+								Add a second step to your sign-in: a 6-digit code from an app on your phone
+								(Google Authenticator, Microsoft Authenticator, 1Password, ...).
+							</p>
+							<p class="small warn" data-admin hidden>Admins need this to use the queue.</p>
+							<p><button class="button small-btn" id="start" type="button">Set up authenticator app</button></p>
+						</div>
+
+						<div id="setup" class="setup" hidden>
+							<p><strong>1.</strong> In your authenticator app, add an account and scan this code:</p>
+							<div id="qr" class="qr" aria-label="QR code for your authenticator app"></div>
+							<p class="muted small">
+								Can't scan? Choose "enter a setup key" and type:<br /><code id="secret"></code>
+							</p>
+							<form id="verify" class="code-form">
+								<label for="code"><strong>2.</strong> Enter the 6-digit code the app shows:</label>
+								<input
+									id="code"
+									name="code"
+									class="code"
+									inputmode="numeric"
+									autocomplete="one-time-code"
+									pattern="[0-9]{6}"
+									maxlength="6"
+									required
+								/>
+								<button class="button small-btn" type="submit">Turn on</button>
+							</form>
+						</div>
+					</div>
+
+					<div class="sec-item">
+						<div class="sec-head">
+							<h3>Password</h3>
+						</div>
+						<details id="pw-details">
+							<summary>Change password</summary>
+							<form id="pw-form" class="pw-form">
+								<!-- For password managers: which account this password belongs to. -->
+								<input type="email" id="pw-user" autocomplete="username" hidden />
+								<label for="pw-old">Current password</label>
+								<input id="pw-old" type="password" autocomplete="current-password" required />
+								<label for="pw-new">New password</label>
+								<input
+									id="pw-new"
+									type="password"
+									autocomplete="new-password"
+									minlength="12"
+									required
+									aria-describedby="pw-rules"
+								/>
+								<p id="pw-rules" class="muted small">
+									At least 12 characters, with an uppercase letter, a lowercase letter and a number.
+								</p>
+								<label for="pw-again">New password again</label>
+								<input id="pw-again" type="password" autocomplete="new-password" required />
+								<p><button class="button small-btn" type="submit">Change password</button></p>
+							</form>
+						</details>
+						<p id="pw-msg" class="small" role="status" hidden></p>
+					</div>
+
+					<div class="sec-item">
+						<div class="sec-head">
+							<h3>Signed-in devices</h3>
+						</div>
+						<p class="small">
+							Left yourself signed in on a computer you don't use any more? This signs you out on every
+							device, including this one, within the hour.
+						</p>
+						<p><button class="button ghost small-btn" id="everywhere" type="button">Sign out everywhere</button></p>
+					</div>
+				</section>
+			</div>
+		</div>
 	</main>
 </BaseLayout>
 
 <script>
 	import QRCode from 'qrcode';
-	import { cognitoCall, getAccessToken, getUser, signIn } from '../lib/auth';
+	import { cognitoCall, getAccessToken, getUser, refreshSession, signIn, signOut } from '../lib/auth';
+	import { api, type Job, type Status } from '../lib/api';
 
 	const $ = (id: string) => document.getElementById(id)!;
 	const ISSUER = 'The Samwich Shop';
 
+	interface CognitoUser {
+		Username: string;
+		UserAttributes: { Name: string; Value: string }[];
+		UserMFASettingList?: string[];
+	}
+
 	function showError(err: unknown) {
 		$('error').textContent = err instanceof Error ? err.message : String(err);
 		$('error').hidden = false;
+	}
+
+	function say(id: string, text: string, ok: boolean) {
+		const el = $(id);
+		el.textContent = text;
+		el.className = `small ${ok ? 'ok' : 'warn'}`;
+		el.hidden = false;
 	}
 
 	async function token(): Promise<string> {
@@ -72,9 +225,79 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		return t;
 	}
 
-	async function refreshStatus() {
-		const me = await cognitoCall<{ UserMFASettingList?: string[] }>('GetUser', { AccessToken: await token() });
-		const on = (me.UserMFASettingList ?? []).includes('SOFTWARE_TOKEN_MFA');
+	const when = (d: Date) =>
+		d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+	const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+	function showName(name: string, email: string) {
+		const shown = name || email.split('@')[0];
+		$('who-name').textContent = shown;
+		$('avatar').textContent = shown.charAt(0).toUpperCase();
+	}
+
+	// ---- Profile ----
+
+	async function loadProfile(email: string) {
+		const me = await cognitoCall<CognitoUser>('GetUser', { AccessToken: await token() });
+		const attr = (n: string) => me.UserAttributes.find((a) => a.Name === n)?.Value ?? '';
+		($('name') as HTMLInputElement).value = attr('given_name');
+		$('email-ok').hidden = attr('email_verified') !== 'true';
+		showName(attr('given_name'), attr('email') || email);
+		showMfa((me.UserMFASettingList ?? []).includes('SOFTWARE_TOKEN_MFA'));
+	}
+
+	async function saveName(email: string) {
+		const name = ($('name') as HTMLInputElement).value.trim();
+		const AccessToken = await token();
+		if (name) {
+			await cognitoCall('UpdateUserAttributes', { AccessToken, UserAttributes: [{ Name: 'given_name', Value: name }] });
+		} else {
+			await cognitoCall('DeleteUserAttributes', { AccessToken, UserAttributeNames: ['given_name'] });
+		}
+		await refreshSession().catch(() => undefined); // so the home page menu shows the new name too
+		showName(name, email);
+		say('name-msg', 'Saved.', true);
+	}
+
+	// ---- Access ----
+
+	async function loadNetwork() {
+		try {
+			const n = await api.network();
+			$('net-line').textContent = n.allowed
+				? `Your network (${n.ip}) can reach the P1S${n.allowedUntil ? ` until ${day(n.allowedUntil)}` : ''}.`
+				: `Your network (${n.ip}) isn't allowed right now. Allow it on the setup page.`;
+		} catch (err) {
+			$('net-line').textContent = (err as Error).message;
+		}
+	}
+
+	// ---- Orders at a glance ----
+
+	const OPEN: Status[] = ['new', 'approved', 'printing'];
+	const STOPPED: Status[] = ['rejected', 'failed', 'invalid'];
+
+	async function loadOrders() {
+		try {
+			const { jobs } = await api.myUploads();
+			const count = (s: Status[]) => jobs.filter((j: Job) => s.includes(j.status)).length;
+			$('n-total').textContent = String(jobs.length);
+			$('n-open').textContent = String(count(OPEN));
+			$('n-done').textContent = String(count(['done']));
+			$('n-stopped').textContent = String(count(STOPPED));
+			if (jobs.length === 0) $('orders-note').textContent = "You haven't sent anything yet. Your uploads will show up here.";
+			else if (jobs.length >= 50) $('orders-note').textContent = 'Your 50 most recent uploads on the website.';
+		} catch (err) {
+			$('orders-note').textContent = (err as Error).message;
+		}
+	}
+
+	// ---- Authenticator app ----
+
+	function showMfa(on: boolean) {
+		const chip = $('mfa-chip');
+		chip.textContent = on ? 'On' : 'Off';
+		chip.className = `chip ${on ? 'on' : 'off'}`;
 		$('mfa-on').hidden = !on;
 		$('mfa-off').hidden = on;
 		$('setup').hidden = true;
@@ -107,21 +330,84 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 			AccessToken,
 			SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true },
 		});
-		await refreshStatus();
+		showMfa(true);
+	}
+
+	// ---- Password ----
+
+	async function changePassword() {
+		const oldPw = ($('pw-old') as HTMLInputElement).value;
+		const newPw = ($('pw-new') as HTMLInputElement).value;
+		const again = ($('pw-again') as HTMLInputElement).value;
+		if (newPw !== again) return say('pw-msg', "The new passwords don't match.", false);
+		if (!/[a-z]/.test(newPw) || !/[A-Z]/.test(newPw) || !/[0-9]/.test(newPw)) {
+			return say('pw-msg', 'The new password needs an uppercase letter, a lowercase letter and a number.', false);
+		}
+		try {
+			await cognitoCall('ChangePassword', {
+				AccessToken: await token(),
+				PreviousPassword: oldPw,
+				ProposedPassword: newPw,
+			});
+		} catch (err) {
+			const m = (err as Error).message;
+			return say('pw-msg', /incorrect|NotAuthorized/i.test(m) ? "Your current password isn't right." : m, false);
+		}
+		($('pw-form') as HTMLFormElement).reset();
+		($('pw-details') as HTMLDetailsElement).open = false;
+		say('pw-msg', 'Password changed. Use the new one next time you sign in.', true);
+	}
+
+	// ---- Sign out everywhere ----
+
+	async function signOutEverywhere() {
+		if (!confirm('Sign out on every device, including this one?')) return;
+		await cognitoCall('GlobalSignOut', { AccessToken: await token() });
+		await signOut();
 	}
 
 	async function main() {
 		const user = await getUser();
 		if (!user) return signIn('/account/');
+		const has = (g: string) => user.groups.includes(g);
+		const uploader = has('uploaders') || user.isAdmin;
+		const sender = has('senders') || user.isAdmin;
+
 		$('who-email').textContent = user.email;
+		$('email').textContent = user.email;
+		($('pw-user') as HTMLInputElement).value = user.email;
+		$('signed-in').textContent = user.signedInAt ? when(user.signedInAt) : 'Just now';
+		showName(user.name === user.email ? '' : user.name, user.email);
+
+		document.querySelectorAll<HTMLElement>('[data-admin]').forEach((el) => (el.hidden = !user.isAdmin));
+		document.querySelectorAll<HTMLElement>('[data-uploader]').forEach((el) => (el.hidden = !uploader));
+		document.querySelectorAll<HTMLElement>('[data-sender]').forEach((el) => (el.hidden = !sender));
+		$('no-access').hidden = user.isAdmin || uploader || sender;
+
+		$('signout').addEventListener('click', () => signOut());
+		$('everywhere').addEventListener('click', () => signOutEverywhere().catch(showError));
+		$('name-form').addEventListener('submit', (e) => {
+			e.preventDefault();
+			$('name-msg').hidden = true;
+			saveName(user.email).catch((err) => say('name-msg', (err as Error).message, false));
+		});
 		$('start').addEventListener('click', () => startSetup(user.email).catch(showError));
 		$('verify').addEventListener('submit', (e) => {
 			e.preventDefault();
 			finishSetup(($('code') as HTMLInputElement).value.trim()).catch(showError);
 		});
-		await refreshStatus();
+		$('pw-form').addEventListener('submit', (e) => {
+			e.preventDefault();
+			$('pw-msg').hidden = true;
+			changePassword();
+		});
+
+		await loadProfile(user.email);
 		$('loading').hidden = true;
 		$('panel').hidden = false;
+		// These two can fill in after the page shows.
+		if (sender) loadNetwork();
+		if (uploader) loadOrders();
 	}
 
 	main().catch((err) => {
@@ -130,6 +416,296 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 </script>
 
 <style>
+	[hidden] {
+		display: none !important;
+	}
+	.account-page {
+		max-width: 52rem;
+		margin: 0 auto;
+		padding: var(--space-12) var(--space-6);
+	}
+	#panel {
+		display: grid;
+		gap: var(--space-6);
+	}
+	.center-text {
+		text-align: center;
+	}
+
+	/* Header */
+	.page-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-end;
+		gap: var(--space-4);
+		flex-wrap: wrap;
+	}
+	.who {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+	}
+	.avatar {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 72px;
+		height: 72px;
+		border-radius: var(--radius-pill);
+		background: var(--pickle);
+		color: var(--cream);
+		font: 400 36px/1 var(--font-display);
+	}
+	.kicker {
+		margin: 0;
+		color: var(--pickle);
+	}
+	.kicker::before {
+		content: '';
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin-right: var(--space-2);
+		border-radius: var(--radius-pill);
+		background: currentColor;
+	}
+	h1 {
+		margin: var(--space-2) 0 0;
+		font-size: clamp(34px, 6vw, 48px);
+		line-height: 1.05;
+		overflow-wrap: anywhere;
+	}
+	.page-head .muted {
+		margin: var(--space-2) 0 0;
+	}
+	.head-actions {
+		display: flex;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+		margin: 0;
+	}
+	.small-btn {
+		padding: 8px var(--space-4);
+		font-size: 14px;
+	}
+	#error {
+		margin: 0;
+	}
+
+	/* Cards */
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-6);
+	}
+	.wide {
+		grid-column: 1 / -1;
+	}
+	@media (max-width: 44rem) {
+		.grid {
+			grid-template-columns: 1fr;
+		}
+	}
+	.card {
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		border-top: 6px solid var(--pickle);
+		padding: var(--space-6);
+		min-width: 0;
+	}
+	.card.security {
+		border-top-color: var(--tomato-deep);
+	}
+	.card h2 {
+		margin: 0 0 var(--space-4);
+		font-size: 26px;
+		line-height: 32px;
+	}
+	.card-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: var(--space-4);
+	}
+	.card-head a {
+		font-weight: 700;
+	}
+	.card p {
+		margin: 0 0 var(--space-2);
+	}
+
+	/* Profile */
+	.facts {
+		margin: 0 0 var(--space-4);
+		display: grid;
+		gap: var(--space-2);
+	}
+	.facts dt {
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.facts dd {
+		margin: 0;
+		color: var(--ink);
+		overflow-wrap: anywhere;
+	}
+	.inline-form {
+		display: grid;
+		gap: var(--space-2);
+		margin: 0 0 var(--space-4);
+	}
+	.inline-form label {
+		font-weight: 700;
+		color: var(--ink);
+	}
+	.row {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.row input {
+		flex: 1;
+		min-width: 0;
+	}
+
+	input:not(.code) {
+		font: inherit;
+		padding: 8px 12px;
+		border: 2px solid var(--muted);
+		border-radius: var(--radius-sm);
+		color: var(--ink);
+		background: var(--paper);
+	}
+	input:focus-visible {
+		outline: 3px solid var(--mustard);
+		outline-offset: 2px;
+	}
+
+	/* Chips */
+	.chip {
+		display: inline-block;
+		padding: 2px 10px;
+		border-radius: var(--radius-pill);
+		font-size: 12px;
+		line-height: 18px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		background: var(--cream);
+		color: var(--muted);
+		vertical-align: 1px;
+	}
+	.chip.on {
+		background: var(--pickle);
+		color: var(--cream);
+	}
+	.chip.off {
+		background: var(--mustard);
+		color: var(--ink);
+	}
+
+	/* Access */
+	.access {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: var(--space-4);
+	}
+	.access li {
+		display: grid;
+		gap: 2px;
+		padding-left: var(--space-4);
+		border-left: 4px solid var(--mustard);
+	}
+	.access strong {
+		color: var(--ink);
+	}
+	.access a {
+		font-weight: 700;
+		font-size: 14px;
+		justify-self: start;
+	}
+
+	/* Orders at a glance */
+	.stats {
+		list-style: none;
+		margin: 0 0 var(--space-4);
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: var(--space-2);
+	}
+	@media (max-width: 34rem) {
+		.stats {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	.stats li {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-2);
+		padding: var(--space-4) var(--space-2);
+		border-radius: var(--radius-md);
+		background: var(--cream);
+		text-align: center;
+	}
+	.stats .num {
+		font: 400 40px/1 var(--font-display);
+		color: var(--ink);
+	}
+	.stats .label {
+		color: var(--muted);
+	}
+
+	/* Security */
+	.sec-item {
+		padding: var(--space-4) 0;
+		border-top: 2px dotted var(--board-text);
+	}
+	.sec-item:first-of-type {
+		border-top: 0;
+		padding-top: 0;
+	}
+	.sec-item:last-child {
+		padding-bottom: 0;
+	}
+	.sec-head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0 0 var(--space-2);
+	}
+	h3 {
+		margin: 0;
+		font-size: 17px;
+		color: var(--ink);
+	}
+	details summary {
+		cursor: pointer;
+		font-weight: 700;
+		color: var(--tomato-deep);
+	}
+	.pw-form {
+		display: grid;
+		gap: var(--space-2);
+		max-width: 22rem;
+		margin-top: var(--space-4);
+	}
+	.pw-form label {
+		font-weight: 700;
+		color: var(--ink);
+		margin-top: var(--space-2);
+	}
+	.pw-form p {
+		margin: 0;
+	}
+	.setup {
+		text-align: center;
+	}
 	.qr {
 		width: 200px;
 		margin: var(--space-2) auto var(--space-4);
@@ -141,12 +717,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		color: var(--ink);
 		word-break: break-all;
 	}
-	form {
+	.code-form {
 		display: grid;
 		gap: var(--space-2);
 		justify-items: center;
 	}
-	input {
+	.code {
 		font: inherit;
 		font-size: 24px;
 		letter-spacing: 0.3em;
@@ -157,9 +733,5 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		border-radius: var(--radius-sm);
 		color: var(--ink);
 		background: var(--paper);
-	}
-	input:focus-visible {
-		outline: 3px solid var(--mustard);
-		outline-offset: 2px;
 	}
 </style>
