@@ -304,7 +304,28 @@ Stages from here (replace the old 5-8):
      group + personal code) for direct slicer sends. Until 9.2 is built, everyone else uses /upload/.
      Also noted: senders' G-code runs on Samuel's printers (validator checks printer/nozzle, not G-code) -
      only accept files from trusted people; G-code checks = possible later validator work.
-   - [ ] 9.2 (new plan) "Allow my network" for the senders tier: signed-in `senders` click a button on the
+   - [x] 9.2 BUILT Dec 18 (Claude, Samuel's yes), see below; still open: Bambuddy sender users (9.2d) and the
+     checkpoint with a second person on another network (9.2e).
+     - 9.2a Code 6f6812a: Cognito group `senders` (SamwichAuth); prefix list **`samwich-sender-networks`
+       = `pl-08cc15f7056b768dd`** (IPv4, max 10, SamwichApi output SenderNetworksPrefixList); API
+       `GET/POST /network` (senders + admins; address from API Gateway sourceIp only, public IPv4 only; one
+       entry per person, a new network replaces the old; description `u=<cognito username>;exp=<UTC>`;
+       entries without that format are never touched); Lambda may only Get/Modify that list (+ Describe *);
+       EventBridge rule `SenderNetworkCleanup` 09:00 UTC daily removes expired entries. Site: "Send from
+       your slicer" panel on /upload/ (senders + admins). Deployed Dec 18 (SamwichAuth, SamwichApi, SamwichSite).
+     - 9.2b Security group `sg-0e89fa853c085f934` inbound is now ONLY 5 rules from the prefix list: tcp 8883,
+       990, 3000, 3002, 50000-50009 ("Senders - ... (CLOUD.md 9.2)"). The five stage 3.4 home-IP rules
+       were removed Dec 18. Samuel reaches the P1S via the list (allowed his home network from the site,
+       expires Jan 17 2027) or over Tailscale (172.31.8.238). Checked from samdesk: 8883/990/3000/3002 open.
+       Undo: `aws ec2 revoke-security-group-ingress --group-id sg-0e89fa853c085f934 --security-group-rule-ids
+       <the 5 sgr-...>` (closes the P1S to the internet entirely).
+     - 9.2c To make someone a sender: add their Cognito user to `uploaders` + `senders`; create their
+       Bambuddy user (9.2d); give them their personal code privately + the cert setup file (9.3).
+     - [ ] 9.2d Bambuddy: custom group with only `library:upload` (enough for File Manager mode per the
+       Bambuddy wiki "Connecting a slicer as a user"); one user per sender in it; their personal code.
+     - [ ] 9.2e Checkpoint: a sender on another network allows it, sends from the slicer with their personal
+       code -> job in /admin/ with their name; a network that isn't allowed can't connect.
+   - Original 9.2 plan: "Allow my network" for the senders tier: signed-in `senders` click a button on the
      site -> API adds their current IPv4 /32 (from the request) to a managed prefix list with who/when ->
      the P1S SG rules allow only that prefix list (instead of 0.0.0.0/0) -> entries expire after ~30 days
      (scheduled cleanup), clicking again renews. Lambda may modify only that prefix list. Limits: ~10
