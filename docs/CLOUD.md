@@ -340,7 +340,17 @@ Stages from here (replace the old 5-8):
      their name; a non-allowed network can't connect.
    - [ ] ~~9.2 SG: VP ports (3000, 3002, 8883, 990, 50000-50009) from 0.0.0.0/0. Checkpoint: from a phone
      hotspot, a second person's slicer sends a job that shows up in the admin queue~~ (replaced above)
-   - [ ] 9.3 Sender how-to on the website (CA cert script, add-by-IP, personal code); revoke = disable that user
+   - [x] 9.3 Dec 18: sender how-to in the "Send from your slicer" panel on /upload/ (allow network, cert,
+     add by IP 3.230.59.163 as P1S + personal code, Send). Cert files served from the site:
+     `/senders/bambuddy-slicer-cert.cmd` + `/senders/bambuddy-virtual-printer-ca.crt` (in git under
+     `site/public/senders/`, `-text` so they stay byte-identical). Downloaded by Samuel from Bambuddy
+     Settings -> Virtual Printer; reviewed by Claude (no network access; backs up + appends to the slicers'
+     printer.cer, skips links; SYSTEM scheduled task from Program Files re-adds after updates; `/uninstall`).
+     CA `CN=Virtual Printer CA 2EA32753`, SHA-256 0A:EF:27:56:...:1C:0B, valid to 2046; verified it signs
+     the cert the P1S VP presents on 8883. **If Bambuddy's CA ever changes (data volume lost/reinstalled),
+     re-download both files and redeploy the site; every sender must rerun the setup.**
+     Revoke a sender = New code / disable their Bambuddy user, remove them from `senders`; their network
+     entry expires within 30 days (or delete it from the prefix list).
 10. Virtual H3C + A1 - **changed Dec 16: private, over Tailscale ($0 extra)**. Samuel's use: H3C + A1 are his
    own printers (reached over Tailscale only); the P1S is shared (public EIP later for others, private address
    for Samuel). Each VP still needs its own IP (slicers use fixed ports 3000/3002/8883/990 by IP only), but the
