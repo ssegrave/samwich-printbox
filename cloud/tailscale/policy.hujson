@@ -21,6 +21,10 @@
 			"ip":  ["tcp:3000", "tcp:3002", "tcp:8883", "tcp:990", "tcp:50000-50099"],
 		},
 
+		// Samuel's devices -> Bambuddy's web UI at http://172.31.8.238:8000 (replaces the SSM tunnel,
+		// Dec 18). Still never public: the AWS security group has no rule for 8000.
+		{"src": ["autogroup:member"], "dst": ["172.31.8.238/32"], "ip": ["tcp:8000"]},
+
 		// No rule has tag:printbox as src: the server can only answer, never start a connection.
 	],
 
