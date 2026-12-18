@@ -323,8 +323,11 @@ Stages from here (replace the old 5-8):
        <the 5 sgr-...>` (closes the P1S to the internet entirely).
      - 9.2c To make someone a sender: add their Cognito user to `uploaders` + `senders`; create their
        Bambuddy user (9.2d); give them their personal code privately + the cert setup file (9.3).
-     - [ ] 9.2d Bambuddy: custom group with only `library:upload` (enough for File Manager mode per the
-       Bambuddy wiki "Connecting a slicer as a user"); one user per sender in it; their personal code.
+     - [x] 9.2d Dec 18 (Samuel, Bambuddy UI): custom group **Senders** with only `library:upload` (enough for
+       File Manager mode per the Bambuddy wiki "Connecting a slicer as a user"), no printer/filament access.
+       Per sender: Settings -> Users -> Add User, group Senders only, random password; Samuel signs in as
+       them in a private window to read their personal code (Connect slicer page; admins can't see other
+       users' codes per the docs) and sends it privately. Revoke: New code, or disable the user.
      - [ ] 9.2e Checkpoint: a sender on another network allows it, sends from the slicer with their personal
        code -> job in /admin/ with their name; a network that isn't allowed can't connect.
    - Original 9.2 plan: "Allow my network" for the senders tier: signed-in `senders` click a button on the
