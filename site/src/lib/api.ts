@@ -118,7 +118,19 @@ export function sendToS3(form: UploadForm, file: File, onProgress: (p: number) =
 	});
 }
 
+/** Stage 9.2: is the caller's current network allowed to reach the P1S? */
+export interface Network {
+	ip: string;
+	allowed: boolean;
+	allowedUntil: string | null;
+	mine: { ip: string; expires: string | null } | null;
+	days: number;
+	host: string;
+}
+
 export const api = {
+	network: () => call<Network>('GET', '/network'),
+	allowNetwork: () => call<Network>('POST', '/network'),
 	uploadForm: (filename: string, size: number) => call<UploadForm>('POST', '/uploads', { filename, size }),
 	myUploads: () => call<{ jobs: Job[] }>('GET', '/uploads'),
 	me: () => call<Me>('GET', '/me'),

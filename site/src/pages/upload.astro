@@ -50,6 +50,45 @@ const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 				<p id="msg" role="status" hidden></p>
 			</section>
 
+			<!-- Stage 9.2: only for the senders tier (and admins). -->
+			<section class="direct" id="direct" aria-labelledby="direct-title" hidden>
+				<div class="direct-head">
+					<div>
+						<p class="label kicker">Senders</p>
+						<h2 id="direct-title">Send from your slicer</h2>
+					</div>
+					<p class="net-chip label" id="net-chip">Checking...</p>
+				</div>
+				<p id="net-text" class="net-text" role="status"></p>
+				<p class="net-actions">
+					<button class="button" id="net-allow" type="button" hidden>Allow this network</button>
+				</p>
+				<details class="howto">
+					<summary>How to set up your slicer</summary>
+					<ol>
+						<li>
+							<strong>Allow your network</strong> with the button above, on the computer you slice on and
+							on your home internet (not a VPN or a phone hotspot you don't normally use). Click it again if
+							your internet address changes or the 30 days run out.
+						</li>
+						<li>
+							<strong>Trust the shop's printer certificate.</strong> Samuel will send you a small setup
+							file for Bambu Studio / OrcaSlicer. Run it once (and again after a slicer update if sending
+							stops working), then fully quit and reopen the slicer.
+						</li>
+						<li>
+							<strong>Add the printer:</strong> in Bambu Studio, open the Device tab, add a printer by IP
+							address: <code id="net-host">3.230.59.163</code>, model <strong>P1S</strong>, and your personal
+							8-digit access code from Samuel. Keep the code to yourself.
+						</li>
+						<li>
+							<strong>Send:</strong> slice for the P1S and press Send (not Print). Your file goes to Samuel's
+							queue; he checks it and starts the print.
+						</li>
+					</ol>
+				</details>
+			</section>
+
 			<section aria-labelledby="orders-title">
 				<h2 id="orders-title" class="orders-title">Your orders</h2>
 				<p id="mine-msg" class="muted center-text">Loading...</p>
@@ -93,7 +132,7 @@ const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 
 <script>
 	import { getUser, signIn, signOut } from '../lib/auth';
-	import { api, sendToS3, type Job, type Status } from '../lib/api';
+	import { api, sendToS3, type Job, type Network, type Status } from '../lib/api';
 
 	const $ = (id: string) => document.getElementById(id)!;
 
@@ -211,6 +250,49 @@ const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 		return el;
 	}
 
+	// ---- Send from your slicer (stage 9.2) ----
+	const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+	function showNetwork(n: Network) {
+		const chip = $('net-chip');
+		const allow = $('net-allow') as HTMLButtonElement;
+		chip.className = `net-chip label ${n.allowed ? 'on' : 'off'}`;
+		chip.textContent = n.allowed ? 'Network allowed' : 'Network not allowed';
+		$('net-host').textContent = n.host;
+		const parts = [`Your network's address is ${n.ip}.`];
+		if (n.allowed) {
+			parts.push(n.allowedUntil ? `It can reach the shop's P1S until ${day(n.allowedUntil)}.` : "It can reach the shop's P1S.");
+		} else {
+			parts.push("Your slicer can't reach the shop's P1S from here yet.");
+			if (n.mine) parts.push(`(You last allowed ${n.mine.ip}; allowing this one replaces it.)`);
+		}
+		$('net-text').textContent = parts.join(' ');
+		allow.textContent = n.allowed ? `Renew for ${n.days} days` : 'Allow this network';
+		allow.hidden = false;
+	}
+
+	async function loadNetwork() {
+		try {
+			showNetwork(await api.network());
+		} catch (err) {
+			$('net-chip').textContent = 'Unknown';
+			$('net-text').textContent = (err as Error).message;
+		}
+	}
+
+	async function allowNetwork() {
+		const allow = $('net-allow') as HTMLButtonElement;
+		allow.disabled = true;
+		$('net-text').textContent = 'Allowing your network... (this can take up to half a minute)';
+		try {
+			showNetwork(await api.allowNetwork());
+		} catch (err) {
+			$('net-text').textContent = (err as Error).message;
+		} finally {
+			allow.disabled = false;
+		}
+	}
+
 	async function upload(file: File) {
 		if (busy) return;
 		if (!file.name.toLowerCase().endsWith('.3mf')) {
@@ -263,6 +345,12 @@ const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 			if (f) upload(f);
 		});
 		loadMine();
+
+		if (user.groups.some((g) => g === 'senders' || g === 'admins')) {
+			$('direct').hidden = false;
+			$('net-allow').addEventListener('click', allowNetwork);
+			loadNetwork();
+		}
 	}
 
 	main().catch((err: Error) => {
@@ -400,6 +488,66 @@ const STEPS = ['Sent', 'Reviewed', 'Printing', 'Done'];
 	#msg.warn {
 		color: var(--tomato-deep);
 		font-weight: 500;
+	}
+
+	/* Send from your slicer (senders) */
+	.direct {
+		background: var(--paper);
+		border-radius: var(--radius-md);
+		border-top: 6px solid var(--pickle);
+		padding: var(--space-6);
+	}
+	.direct-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: var(--space-4);
+		flex-wrap: wrap;
+	}
+	.direct h2 {
+		margin: var(--space-2) 0 0;
+		font-size: 26px;
+		line-height: 32px;
+	}
+	.net-chip {
+		margin: 0;
+		padding: 4px 12px;
+		border-radius: var(--radius-pill);
+		background: var(--cream);
+		color: var(--ink);
+	}
+	.net-chip.on {
+		background: var(--pickle);
+		color: var(--cream);
+	}
+	.net-chip.off {
+		background: var(--mustard);
+	}
+	.net-text {
+		margin: var(--space-4) 0 0;
+	}
+	.net-actions {
+		margin: var(--space-4) 0 0;
+	}
+	.net-actions .button:disabled {
+		opacity: 0.6;
+		cursor: wait;
+	}
+	.howto {
+		margin-top: var(--space-4);
+		border-top: 2px dotted var(--board-text);
+		padding-top: var(--space-4);
+	}
+	.howto summary {
+		cursor: pointer;
+		font-weight: 700;
+		color: var(--tomato-deep);
+	}
+	.howto ol {
+		margin: var(--space-4) 0 0;
+		padding-left: var(--space-6);
+		display: grid;
+		gap: var(--space-2);
 	}
 
 	/* Order tickets */

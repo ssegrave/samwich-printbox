@@ -12,6 +12,9 @@ from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integrations
 from aws_cdk import aws_certificatemanager as acm
+from aws_cdk import aws_ec2 as ec2
+from aws_cdk import aws_events as events
+from aws_cdk import aws_events_targets as events_targets
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
@@ -28,6 +31,9 @@ USER_POOL_ID = "us-east-1_DDFCXbIsA"  # SamwichAuth outputs (stage 6.1)
 SITE_CLIENT_ID = "5dua9cdgqdasgr7gdpkm65u1ae"
 JOBS_TABLE = "samwich-jobs"
 ALLOWED_ORIGINS = [f"https://{DOMAIN}", "http://localhost:4321"]
+# Stage 9.2: senders' home networks. Each security-group rule that uses the list counts as MAX_SENDER_NETWORKS
+# rules against the group's limit (60), and the P1S needs 5 port rules: 5 x 10 = 50.
+MAX_SENDER_NETWORKS = 10
 
 
 def stage_api_code() -> str:
@@ -52,6 +58,16 @@ class ApiStack(Stack):
             retention=logs.RetentionDays.ONE_MONTH,
             removal_policy=RemovalPolicy.DESTROY,
         )
+        # Stage 9.2: the only addresses (besides Tailscale) that may reach the P1S's ports. The security group
+        # on samwich-bambuddy (made by hand, not in CDK) references this list; the API Lambda fills it.
+        senders = ec2.CfnPrefixList(
+            self, "SenderNetworks",
+            prefix_list_name="samwich-sender-networks",
+            address_family="IPv4",
+            max_entries=MAX_SENDER_NETWORKS,
+        )
+        senders_arn = f"arn:aws:ec2:{region}:{account}:prefix-list/{senders.attr_prefix_list_id}"
+
         fn = lambda_.Function(
             self, "ApiFn",
             function_name="samwich-api",
@@ -61,8 +77,9 @@ class ApiStack(Stack):
             handler="app.lambda_handler",
             code=lambda_.Code.from_asset(stage_api_code()),
             memory_size=256,
-            timeout=Duration.seconds(10),
-            environment={"JOBS_TABLE": JOBS_TABLE, "JOBS_BUCKET": JOBS_BUCKET, "USER_POOL_ID": USER_POOL_ID},
+            timeout=Duration.seconds(25),  # "Allow my network" waits for prefix-list changes (API limit is 30 s)
+            environment={"JOBS_TABLE": JOBS_TABLE, "JOBS_BUCKET": JOBS_BUCKET, "USER_POOL_ID": USER_POOL_ID,
+                         "PREFIX_LIST_ID": senders.attr_prefix_list_id},
             log_group=log_group,
         )
 
@@ -82,6 +99,18 @@ class ApiStack(Stack):
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["cognito-idp:AdminGetUser"],
             resources=[f"arn:aws:cognito-idp:{region}:{account}:userpool/{USER_POOL_ID}"]))
+
+        # Stage 9.2: change only the senders' list. (Describe can't be limited to one list; it's read-only.)
+        fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["ec2:GetManagedPrefixListEntries", "ec2:ModifyManagedPrefixList"], resources=[senders_arn]))
+        fn.add_to_role_policy(iam.PolicyStatement(actions=["ec2:DescribeManagedPrefixLists"], resources=["*"]))
+        # Daily: drop expired networks (the Lambda sees source "aws.events" and runs only the cleanup).
+        events.Rule(
+            self, "SenderNetworkCleanup",
+            description="Remove expired sender networks from samwich-sender-networks (CLOUD.md 9.2)",
+            schedule=events.Schedule.cron(minute="0", hour="9"),  # 09:00 UTC = 4-5 am US Eastern
+            targets=[events_targets.LambdaFunction(fn, retry_attempts=2)],
+        )
 
         # api.samwichshop.com (own certificate, like auth.).
         cert = acm.Certificate(
@@ -117,7 +146,8 @@ class ApiStack(Stack):
         integration = integrations.HttpLambdaIntegration("ApiFnIntegration", fn)
         for method, path in (("GET", "/me"), ("GET", "/jobs"), ("GET", "/jobs/{id}"),
                              ("POST", "/jobs/{id}/status"), ("POST", "/jobs/{id}/download"),
-                             ("POST", "/uploads"), ("GET", "/uploads")):
+                             ("POST", "/uploads"), ("GET", "/uploads"),
+                             ("GET", "/network"), ("POST", "/network")):
             api.add_routes(path=path, methods=[apigw.HttpMethod(method)], integration=integration)
 
         route53.ARecord(
@@ -126,3 +156,4 @@ class ApiStack(Stack):
                 targets.ApiGatewayv2DomainProperties(domain.regional_domain_name, domain.regional_hosted_zone_id)))
 
         CfnOutput(self, "ApiUrl", value=f"https://{API_DOMAIN}")
+        CfnOutput(self, "SenderNetworksPrefixList", value=senders.attr_prefix_list_id)

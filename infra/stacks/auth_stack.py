@@ -84,6 +84,9 @@ class AuthStack(Stack):
         cognito.UserPoolGroup(
             self, "Uploaders", user_pool=pool, group_name="uploaders", precedence=10,
             description="May upload print files on the website.")
+        cognito.UserPoolGroup(
+            self, "Senders", user_pool=pool, group_name="senders", precedence=20,
+            description="May allow their home network to reach the P1S and send from the slicer (stage 9.2).")
 
         client = pool.add_client(
             "SiteClient",

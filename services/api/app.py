@@ -12,8 +12,16 @@ Routes (all JSON):
   POST /jobs/{id}/download     short-lived S3 link to the .gcode.3mf, for "Open in slicer"
   POST /uploads                {"filename", "size"} -> one-time S3 upload form (uploaders + admins)
   GET  /uploads                the caller's own web uploads and their status
+  GET  /network                is the caller's current network allowed to reach the P1S? (senders + admins)
+  POST /network                allow the caller's current network for NETWORK_DAYS (senders + admins)
+Also invoked daily by an EventBridge schedule (no routeKey): removes expired networks.
+
+"Allow my network" (stage 9.2): the P1S ports on the server are open only to the addresses in one EC2
+managed prefix list. Each entry is one sender's home IPv4 /32 with "u=<username>;exp=<UTC time>" as its
+description. The address always comes from the connection (API Gateway sourceIp), never from the request.
 Never starts a print: printing stays a person pressing Print in the slicer.
 """
+import ipaddress
 import json
 import logging
 import os
@@ -21,7 +29,7 @@ import re
 import secrets
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import boto3
@@ -36,6 +44,9 @@ BUCKET = os.environ.get("JOBS_BUCKET", "samwich-printbox-jobs-084828595191")
 USER_POOL_ID = os.environ.get("USER_POOL_ID", "")
 ADMIN_GROUP = "admins"
 UPLOAD_GROUPS = {"admins", "uploaders"}
+SEND_GROUPS = {"admins", "senders"}
+PREFIX_LIST_ID = os.environ.get("PREFIX_LIST_ID", "")
+NETWORK_DAYS = 30
 MAX_UPLOAD = 200 * 1024 * 1024  # same limit as the validator (validate.MAX_FILE_MB)
 UPLOAD_SECONDS = 15 * 60
 THUMB_SECONDS = 15 * 60
@@ -64,6 +75,7 @@ table = dynamodb.Table(TABLE)
 s3 = boto3.client("s3", region_name="us-east-1",
                   config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
 cognito = boto3.client("cognito-idp")
+ec2 = boto3.client("ec2")
 
 _user_cache: dict[str, tuple[float, dict]] = {}
 
@@ -277,6 +289,144 @@ def route_upload_list(claims: dict, _event) -> dict:
     return {"jobs": jobs}
 
 
+# ---------- "Allow my network" (stage 9.2) ----------
+
+def require_sender(claims: dict) -> str:
+    if not SEND_GROUPS & set(groups_of(claims)):
+        raise HttpError(403, "Sending from your slicer isn't turned on for your account. Ask Samuel.")
+    return claims.get("username") or ""
+
+
+def source_ip(event) -> str:
+    return ((event.get("requestContext") or {}).get("http") or {}).get("sourceIp") or ""
+
+
+def public_ipv4(ip: str) -> str:
+    """The caller's address if it is a public IPv4 address (the P1S is only reachable over IPv4)."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        raise HttpError(400, "Couldn't tell your network's address.")
+    if addr.version != 4 or not addr.is_global:
+        raise HttpError(400, f"Your network's address ({ip}) can't be allowed: it needs to be a public IPv4 address.")
+    return str(addr)
+
+
+def describe_entry(username: str, expires: datetime) -> str:
+    return f"u={username};exp={expires.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+
+
+def parse_entry(entry: dict) -> dict:
+    """{"cidr", "user", "expires"} from a prefix list entry (unknown descriptions: no user, no expiry)."""
+    fields = dict(part.split("=", 1) for part in (entry.get("Description") or "").split(";") if "=" in part)
+    try:
+        expires = datetime.strptime(fields.get("exp", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        expires = None
+    return {"cidr": entry["Cidr"], "user": fields.get("u"), "expires": expires}
+
+
+def network_entries() -> list[dict]:
+    entries, token = [], None
+    while True:
+        kw = {"PrefixListId": PREFIX_LIST_ID, **({"NextToken": token} if token else {})}
+        res = ec2.get_managed_prefix_list_entries(**kw)
+        entries += [parse_entry(e) for e in res.get("Entries", [])]
+        token = res.get("NextToken")
+        if not token:
+            return entries
+
+
+def prefix_list() -> dict:
+    return ec2.describe_managed_prefix_lists(PrefixListIds=[PREFIX_LIST_ID])["PrefixLists"][0]
+
+
+def modify_networks(add: list[dict], remove: list[str]) -> None:
+    """Change the prefix list, waiting out an earlier change that is still being applied."""
+    if not add and not remove:
+        return
+    for attempt in range(8):
+        pl = prefix_list()
+        if pl["State"].endswith("in-progress"):
+            time.sleep(1)
+            continue
+        kw = {"PrefixListId": PREFIX_LIST_ID, "CurrentVersion": pl["Version"]}
+        if add:
+            kw["AddEntries"] = add
+        if remove:
+            kw["RemoveEntries"] = [{"Cidr": c} for c in remove]
+        try:
+            ec2.modify_managed_prefix_list(**kw)
+            return
+        except ClientError as e:
+            # Someone else changed it between our read and write: read again and retry.
+            if e.response["Error"]["Code"] not in ("IncorrectState", "PrefixListVersionMismatch"):
+                raise
+            time.sleep(1)
+    raise HttpError(503, "The network list is busy. Try again in a minute.")
+
+
+def wait_settled() -> None:
+    for _ in range(8):
+        if not prefix_list()["State"].endswith("in-progress"):
+            return
+        time.sleep(1)
+
+
+def network_view(username: str, ip: str, entries: list[dict]) -> dict:
+    now = datetime.now(timezone.utc)
+    here = next((e for e in entries if e["cidr"] == f"{ip}/32"), None)
+    mine = next((e for e in entries if e["user"] == username), None)
+    iso = lambda d: d.isoformat(timespec="seconds") if d else None  # noqa: E731
+    return {
+        "ip": ip,
+        "allowed": bool(here and (here["expires"] is None or here["expires"] > now)),
+        "allowedUntil": iso(here["expires"]) if here else None,
+        "mine": {"ip": mine["cidr"].split("/")[0], "expires": iso(mine["expires"])} if mine else None,
+        "days": NETWORK_DAYS,
+        "host": "3.230.59.163",
+    }
+
+
+def route_network_get(claims: dict, event) -> dict:
+    username = require_sender(claims)
+    return network_view(username, source_ip(event), network_entries())
+
+
+def route_network_allow(claims: dict, event) -> dict:
+    username = require_sender(claims)
+    ip = public_ipv4(source_ip(event))
+    cidr = f"{ip}/32"
+    now = datetime.now(timezone.utc)
+    entries = network_entries()
+    expired = {e["cidr"] for e in entries if e["expires"] and e["expires"] <= now}
+    # One network per person: allowing a new one drops their old one.
+    old_mine = {e["cidr"] for e in entries if e["user"] == username and e["cidr"] != cidr}
+    remove = (expired | old_mine) - {cidr}
+    entry = {"Cidr": cidr, "Description": describe_entry(username, now + timedelta(days=NETWORK_DAYS))}
+    if cidr in {e["cidr"] for e in entries}:
+        # Renewing (or a shared address): replace the entry so its expiry moves on.
+        modify_networks([], sorted(remove | {cidr}))
+        wait_settled()
+    else:
+        if remove:
+            modify_networks([], sorted(remove))
+            wait_settled()
+        if len(entries) - len(remove) >= prefix_list()["MaxEntries"]:
+            raise HttpError(409, "The sender list is full right now. Ask Samuel.")
+    modify_networks([entry], [])
+    log.info(json.dumps({"event": "network-allow", "by": username, "ip": ip, "dropped": sorted(remove)}))
+    return network_view(username, ip, [parse_entry(entry)])
+
+
+def cleanup_networks() -> dict:
+    now = datetime.now(timezone.utc)
+    expired = sorted(e["cidr"] for e in network_entries() if e["expires"] and e["expires"] <= now)
+    modify_networks([], expired)
+    log.info(json.dumps({"event": "network-cleanup", "removed": expired}))
+    return {"removed": expired}
+
+
 ROUTES = {
     "GET /me": route_me,
     "GET /jobs": route_list,
@@ -285,10 +435,14 @@ ROUTES = {
     "POST /jobs/{id}/download": route_download,
     "POST /uploads": route_upload_create,
     "GET /uploads": route_upload_list,
+    "GET /network": route_network_get,
+    "POST /network": route_network_allow,
 }
 
 
 def lambda_handler(event, context):
+    if event.get("source") == "aws.events":  # the daily EventBridge schedule (web requests never have this)
+        return cleanup_networks()
     route = ROUTES.get(event.get("routeKey", ""))
     if not route:
         return respond(404, {"message": "Not found."})
