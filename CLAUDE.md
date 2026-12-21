@@ -56,5 +56,14 @@ deleting resources. How Claude acts on AWS: Claude Code with the `samwich` CLI p
 - **Direction change (Dec 15 2026):** the Notion queue is being replaced by an admin-only queue on
   **samwichshop.com** (AWS: CDK, S3/CloudFront, Cognito, API Gateway/Lambda, DynamoDB). See docs/CLOUD.md
   "Plan change". Don't build new Notion features; the samdesk Notion pipeline keeps running until stage 12.
+- **Where we left off (Dec 21 2026, Samuel travelling and working from the laptop SAMTOP for a week):**
+  - Site: account page rebuilt (profile, access, orders, security); deploy the site if it isn't live yet.
+  - 9.2e friend test (sender on another network) still open: see docs/CLOUD.md 9.2.
+  - Laptop setup in progress: step 1 Tailscale (install, sign in with the same account,
+    `tailscale status`, `Test-NetConnection 172.31.8.238 -Port 8000` and `172.31.9.132 -Port 8883`,
+    open http://172.31.8.238:8000); step 2 slicer cert + the 3 VPs. Then optional exit node for
+    hotel Wi-Fi: samdesk-1 as exit node (needs a `autogroup:internet` grant in
+    cloud/tailscale/policy.hujson, Samuel pastes it) or Tailscale's Mullvad add-on.
+  - samdesk stays at home running the watcher; the laptop doesn't run it.
 - Notion Print Jobs DB: https://app.notion.com/p/41eda0e940bf81bc85ebcff87fda6ecf
   (needs internal integration "PrintBox" connected; token goes in `.env`).
